@@ -1,0 +1,108 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * wakes.bt: where do tasks that share a pipe run after they were woken up, and how
+ * long does that take? Only tasks that use a pipe count, woken up by another one
+ * that does. WAKER and WOKEN are what the task last did with a pipe: "read",
+ * "write" or "splice".
+ *
+ *   @wakes[WAKER, WOKEN, WHERE]	how often, WHERE is the CPU that the woken task
+ *					first runs on: "same" as the waker or "other"
+ *   @late[WAKER, WOKEN, WHERE]	the sum of the ns from the wakeup until it runs
+ *   @sleeps[TASK]			how often a task went to sleep
+ *   @calls[TASK]			the calls
+ *   @bytes				what write() to a pipe and splice() into one from
+ *					somewhere else added
+ */
+/*
+ * Our kernels have no BTF, and without it bpftrace can neither parse the tracepoints
+ * of the scheduler nor say what the current task's address is. So the probes are on
+ * functions, and which address belongs to which tid is learned when a task is
+ * switched out: @last is the tid that called schedule() on this CPU, arg0 of
+ * finish_task_switch() the address of that task. A task that calls schedule() in
+ * here waits for the pipe.
+ */
+kprobe:anon_pipe_read
+/comm != "bpftrace"/
+{
+	@role[tid] = "read";
+	@calls["read"] = count();
+}
+
+kprobe:anon_pipe_write
+/comm != "bpftrace"/
+{
+	@role[tid] = "write";
+	@calls["write"] = count();
+}
+
+kprobe:do_splice
+/comm != "bpftrace"/
+{
+	@role[tid] = "splice";
+	@calls["splice"] = count();
+}
+
+kretprobe:anon_pipe_write
+/(int64)retval > 0 && comm != "bpftrace"/
+{
+	@bytes = sum(retval);
+}
+
+kretprobe:splice_file_to_pipe
+/(int64)retval > 0/
+{
+	@bytes = sum(retval);
+}
+
+kprobe:schedule
+/@role[tid] != ""/
+{
+	@sleeps[@role[tid]] = count();
+	@asleep[tid] = 1;
+	@last[cpu] = tid;
+}
+
+/* In the context of the waker, arg0 is the task that it wakes up. */
+kprobe:try_to_wake_up
+/@role[tid] != ""/
+{
+	$t = @tid[arg0];
+	if ($t != 0 && @asleep[$t]) {
+		@from[$t] = cpu + 1;
+		@by[$t] = @role[tid];
+		@at[$t] = nsecs;
+		@asleep[$t] = 0;
+	}
+}
+
+/* In the context of the task that runs from now on. */
+kprobe:FINISH_TASK_SWITCH
+{
+	if (@last[cpu] != 0) {
+		@tid[arg0] = @last[cpu];
+		@last[cpu] = 0;
+	}
+	if (@from[tid]) {
+		$late = nsecs - @at[tid];
+		if (@from[tid] == cpu + 1) {
+			@wakes[@by[tid], @role[tid], "same"] = count();
+			@late[@by[tid], @role[tid], "same"] = sum($late);
+		} else {
+			@wakes[@by[tid], @role[tid], "other"] = count();
+			@late[@by[tid], @role[tid], "other"] = sum($late);
+		}
+		@from[tid] = 0;
+	}
+}
+
+END
+{
+	clear(@role);
+	clear(@asleep);
+	clear(@last);
+	clear(@tid);
+	clear(@from);
+	clear(@by);
+	clear(@at);
+}

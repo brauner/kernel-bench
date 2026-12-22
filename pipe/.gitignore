@@ -1,0 +1,5 @@
+/bin/
+# What the driver builds without kernel_dir in the host file, one directory per
+# kernel.
+/kernels/*/
+__pycache__/

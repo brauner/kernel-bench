@@ -54,6 +54,10 @@ EMAIL_OK = {
     'brauner@kernel.org',
     '20261221-work-dentry-atomic-v1-0-77c8f9faa3e1@kernel.org',
 }
+# The Message-ID of the cover letter that the numbers of pipe/ belong to, in
+# the lore link and the b4 command of pipe/README.md. It is taken out like
+# LITERAL_OK below because the name of the branch in it has words of the
+# private list.
 
 # Text that is taken out before anything is looked at: the author as git and
 # the Signed-off-by trailer name him. Nothing else may contain those words.
@@ -63,7 +67,17 @@ LITERAL_OK = [
     'brauner@kernel.org',
     # a sentence of the text of the GPL in LICENSE
     "a brief idea of what it does",
+    # see EMAIL_OK
+    '20261218-work-pipe-mutex-legible-spinlock-v1-0-363587629cf2@kernel.org',
 ]
+
+# Text that is taken out of one file only: pipe/driver.py expands a leading
+# ~ of the ssh command of a host file (two string literals) and has an awk
+# pattern whose end looks like a directory of DIRNAMES. (Split so that this
+# file doesn't have them itself.)
+FILE_LITERAL_OK = {
+    'pipe/driver.py': ["'=~" "/'", "os.path.expanduser('~" "/')", '!/not a kernel of the seri' 'es/'],
+}
 
 # Addresses that are not addresses of a machine: loopback, "any" and the
 # ranges of RFC 5737 that are reserved for documentation (dcache/final/lib.sh
@@ -85,13 +99,18 @@ SESSION_OK = [
     'dcache/cases.toml',
     'pipe/driver.py',
     'pipe/pipe-bench',
-    'pipe/verify.sh',
     'pipe/sessions/*.toml',
     'pipe/cases.toml',
     'pipe/README.md',
-    'pipe/docs/*.md',
     'pipe/metal-build.sh',
-    'pipe/programs/*',
+    'pipe/metal-fallback.sh',
+    'pipe/examples/*.toml',
+    'pipe/programs/byrole.sh',
+    'pipe/programs/pagecase.sh',
+    'pipe/programs/rolecase.sh',
+    'pipe/programs/wakecase.sh',
+    # here, and in driver.py where it asks loginctl, it is a login
+    'pipe/programs/usecase.sh',
     # what table.py prints names the measurement its numbers come from
     'dcache/final/tables-*.md',
 ]
@@ -119,6 +138,16 @@ STATE_FILE_OK = ['dcache/final/*.sh']
 # where it is called.
 MACRO = '845e91831319e89c'
 MACRO_OK = ['umount/bench/*.c', 'umount/docs/*.md']
+# The same word is an environment variable of pipe/programs/feed.c, which
+# reads it, and of the scripts that set it: allowed where it is assigned
+# (WORD=) or quoted ("WORD").
+ENV_OK = ['pipe/programs/feed.c', 'pipe/programs/byrole.sh', 'pipe/programs/pages.sh',
+          'pipe/programs/splitcase.sh', 'pipe/programs/wakes.sh']
+# pipe/programs/slowpaths.bt has a marker line whose word is one of NAMES
+# in capitals: the probes behind it are only for kernels with the series,
+# and slowpaths.sh cuts them off at that line.
+MARKER = '9cda38ea3a2bd78c'
+MARKER_OK = ['pipe/programs/slowpaths.bt', 'pipe/programs/slowpaths.sh']
 
 # Kernel configs as make writes them: the names of the options and the
 # comments are the kernel's and some of them have words of NAMES in them.
@@ -194,7 +223,7 @@ class Scan:
 
     def text(self, text, path, where=None):
         where = where or path
-        for lit in LITERAL_OK:
+        for lit in LITERAL_OK + FILE_LITERAL_OK.get(path, []):
             text = text.replace(lit, ' ')
         if match(path, CONFIG_FILES):
             text = '\n'.join(CONFIG_VALUE.findall(text))
@@ -219,6 +248,11 @@ class Scan:
             if h(m.group(1)) == STATE_FILE and match(path, STATE_FILE_OK):
                 continue
             if h(m.group(1)) == MACRO and text[m.end():m.end() + 1] == '(' and match(path, MACRO_OK):
+                continue
+            if h(m.group(1)) == MACRO and match(path, ENV_OK) and (text[m.end():m.end() + 1] == '=' or
+                                                                text[m.start() - 1:m.end() + 1] == '"%s"' % m.group(1)):
+                continue
+            if h(m.group(1)) == MARKER and match(path, MARKER_OK):
                 continue
             self.hit('word', m.group(1), where)
         for m in DIRS.finditer(text):

@@ -1,0 +1,1909 @@
+# The benchmark cases. "name" is what the tables print, "does" says in one
+# line what a case does, "run" is the program (programs/) with its arguments.
+# Every program prints one line "RESULT ns_per_op X" or "RESULT us_per_MiB X",
+# a time, for one case. A session picks cases by id or by group ("group:calls").
+
+[group.calls]
+title = "One task, per call"
+
+[[case]]
+id = "rw-1"
+group = "calls"
+name = "1-byte write+read, one task"
+does = "write(1) + read(1) on one pipe, per round"
+run = "pipecase rw 1"
+
+[[case]]
+id = "rw-4k"
+group = "calls"
+name = "4 KiB write+read, one task"
+does = "write(4096) + read(4096) on one pipe, per round"
+run = "pipecase rw 4096"
+
+[[case]]
+id = "rw-64k"
+group = "calls"
+name = "64 KiB write+read, one task"
+does = "write(65536) + read(65536) on one pipe, per round"
+run = "pipecase rw 65536"
+
+[[case]]
+id = "rw-1m"
+group = "calls"
+name = "1 MiB write+read, one task"
+does = "write(1 MiB) + read(1 MiB) on a 1 MiB pipe, per round"
+run = "pipecase rw 1048576"
+
+[[case]]
+id = "rw-fresh-write-4k"
+like = "rw-4k"
+group = "calls"
+name = "4 KiB write+read, never-touched write buffer"
+does = "the same, every page of the write buffer takes a page fault in every write()"
+run = "pipecase rw 4096 fresh-write"
+
+[[case]]
+id = "rw-fresh-write-64k"
+like = "rw-64k"
+group = "calls"
+name = "64 KiB write+read, never-touched write buffer"
+does = "the same with 64 KiB"
+run = "pipecase rw 65536 fresh-write"
+
+[[case]]
+id = "rw-fresh-read-4k"
+like = "rw-4k"
+group = "calls"
+name = "4 KiB write+read, never-touched read buffer"
+does = "the same, every page of the read buffer takes a page fault in every read()"
+run = "pipecase rw 4096 fresh-read"
+
+[[case]]
+id = "rw-fresh-read-64k"
+like = "rw-64k"
+group = "calls"
+name = "64 KiB write+read, never-touched read buffer"
+does = "the same with 64 KiB"
+run = "pipecase rw 65536 fresh-read"
+
+[[case]]
+id = "rw-fresh-write-1m"
+like = "rw-1m"
+group = "calls"
+name = "1 MiB write+read, never-touched write buffer"
+does = "the same with 1 MiB on a 1 MiB pipe"
+run = "pipecase rw 1048576 fresh-write"
+
+[[case]]
+id = "rw-fresh-read-1m"
+like = "rw-1m"
+group = "calls"
+name = "1 MiB write+read, never-touched read buffer"
+does = "the same with 1 MiB on a 1 MiB pipe"
+run = "pipecase rw 1048576 fresh-read"
+
+[[case]]
+id = "rw-ahead-read-4k"
+group = "ahead"
+name = "4 KiB write+read, on into new memory"
+does = "the same with read()s that fill one big new buffer: each starts on a page that is there and ends on one that isn't"
+run = "pipecase rw 4096 fresh-ahead"
+
+[[case]]
+id = "rw-ahead-read-64k"
+group = "ahead"
+name = "64 KiB write+read, on into new memory"
+does = "the same with 64 KiB"
+run = "pipecase rw 65536 fresh-ahead"
+
+[group.ahead]
+title = "One task, reading on into new memory"
+
+[[case]]
+id = "small-write-1"
+group = "calls"
+name = "small writes, 1 byte"
+does = "4096 write()s of 1 byte that share a page, per write()"
+run = "pipecase small-write 1 4096"
+
+[[case]]
+id = "small-read-1"
+group = "calls"
+name = "reading back 4096 one-byte writes"
+does = "one read(4096) after them, per read()"
+run = "pipecase small-read 1 4096"
+
+[[case]]
+id = "small-write-100"
+group = "calls"
+name = "small writes, 100 bytes"
+does = "40 write()s of 100 bytes that share a page, per write()"
+run = "pipecase small-write 100 40"
+
+[[case]]
+id = "small-read-100"
+group = "calls"
+name = "reading back 40 hundred-byte writes"
+does = "one read(4000) after them, per read()"
+run = "pipecase small-read 100 40"
+
+[group.insns]
+title = "One task, instructions in the kernel per call"
+
+[[case]]
+id = "insns-rw-1"
+group = "insns"
+name = "1-byte write+read, instructions"
+does = "write(1) + read(1) on one pipe, how many instructions a round takes in the kernel"
+run = "pipecase rw-insns 1"
+
+[[case]]
+id = "insns-rw-100"
+group = "insns"
+name = "100-byte write+read, instructions"
+does = "the same with 100 bytes"
+run = "pipecase rw-insns 100"
+
+[[case]]
+id = "insns-rw-4k"
+group = "insns"
+name = "4 KiB write+read, instructions"
+does = "the same with 4 KiB"
+run = "pipecase rw-insns 4096"
+
+[[case]]
+id = "insns-rw-5000"
+group = "insns"
+name = "5000-byte write+read, instructions"
+does = "the same with 5000 bytes, so the last page isn't whole"
+run = "pipecase rw-insns 5000"
+
+[[case]]
+id = "insns-rw-64k"
+group = "insns"
+name = "64 KiB write+read, instructions"
+does = "the same with 64 KiB"
+run = "pipecase rw-insns 65536"
+
+[[case]]
+id = "insns-rw-1m"
+group = "insns"
+name = "1 MiB write+read, instructions"
+does = "the same with 1 MiB on a 1 MiB pipe"
+run = "pipecase rw-insns 1048576"
+
+[group.two]
+title = "Two tasks"
+
+[[case]]
+id = "pingpong"
+group = "two"
+name = "ping-pong"
+does = "two tasks on two CPUs pass a byte back and forth through two pipes, per round trip"
+run = "pipecase pingpong"
+
+[[case]]
+id = "stream-1"
+group = "two"
+name = "byte stream, 1-byte writes"
+does = "one thread writes 1 byte at a time, another reads 64 KiB at a time, per write()"
+run = "pipecase stream 1"
+
+[[case]]
+id = "stream-100"
+group = "two"
+name = "byte stream, 100-byte writes"
+does = "the same with 100-byte writes"
+run = "pipecase stream 100"
+
+[[case]]
+id = "stream-4k"
+group = "two"
+name = "byte stream, 4 KiB writes"
+does = "the same with 4 KiB writes"
+run = "pipecase stream 4096"
+
+[[case]]
+id = "stream-32k"
+group = "two"
+name = "byte stream, 32 KiB writes"
+does = "the same with 32 KiB writes"
+run = "pipecase stream 32768"
+
+[[case]]
+id = "stream-64k"
+group = "two"
+name = "byte stream, 64 KiB writes"
+does = "the same with 64 KiB writes"
+run = "pipecase stream 65536"
+
+[[case]]
+id = "big-write"
+group = "two"
+name = "128 KiB writes into a default pipe"
+does = "a write() that has to wait for the reader, another process reads all the time, per write()"
+run = "pipecase big-write 131072"
+
+[group.splice]
+title = "splice(), sendfile(), tee() and vmsplice()"
+
+[[case]]
+id = "file-null-64k"
+group = "splice"
+name = "file to /dev/null, 64 KiB pipe"
+does = "splice(file -> pipe) + splice(pipe -> /dev/null), per MiB"
+run = "pipecase file-null 65536"
+
+[[case]]
+id = "file-null-1m"
+group = "splice"
+name = "file to /dev/null, 1 MiB pipe"
+does = "the same through a 1 MiB pipe"
+run = "pipecase file-null 1048576"
+
+[[case]]
+id = "file-read"
+group = "splice"
+name = "file read through a pipe"
+does = "splice(file -> pipe) + read(pipe), per MiB"
+run = "pipecase file-read 65536"
+
+[[case]]
+id = "file-sock"
+group = "splice"
+name = "file to socket"
+does = "splice(file -> pipe) + splice(pipe -> unix socket), per MiB"
+run = "pipecase file-sock"
+
+[[case]]
+id = "sock-null"
+group = "splice"
+name = "socket to /dev/null"
+does = "splice(TCP -> pipe) + splice(pipe -> /dev/null), per MiB"
+run = "pipecase sock-null"
+
+[[case]]
+id = "proxy"
+group = "splice"
+name = "proxy"
+does = "splice(TCP -> pipe) + splice(pipe -> TCP), per MiB"
+run = "pipecase proxy"
+
+[[case]]
+id = "sendfile-pipe"
+group = "splice"
+name = "sendfile into a pipe"
+does = "sendfile(file -> pipe) + splice(pipe -> /dev/null), per MiB"
+run = "pipecase sendfile-pipe 65536"
+
+[[case]]
+id = "sendfile-file"
+group = "splice"
+name = "sendfile file to file"
+does = "sendfile() between tmpfs files, 1 MiB at a time, per MiB"
+run = "pipecase sendfile-file"
+
+[[case]]
+id = "sendfile-tcp"
+group = "splice"
+name = "sendfile file to TCP"
+does = "sendfile() from a tmpfs file into a TCP socket, 1 MiB at a time, per MiB"
+run = "pipecase sendfile-tcp"
+
+[[case]]
+id = "copy-file-range"
+group = "splice"
+name = "copy_file_range() on tmpfs"
+does = "tmpfs has none of its own, so the generic code splices, per MiB"
+run = "pipecase copy-file-range"
+
+[[case]]
+id = "tee"
+group = "splice"
+name = "tee"
+does = "tee(64 KiB from pipe to pipe) + splice(pipe -> /dev/null), per round"
+run = "pipecase tee"
+
+[[case]]
+id = "splice-pipe"
+group = "splice"
+name = "splice pipe to pipe"
+does = "splice(64 KiB from pipe A to pipe B) + splice(B -> /dev/null), A refilled with tee(), per round"
+run = "pipecase splice-pipe"
+
+[[case]]
+id = "vmsplice-in-1"
+group = "splice"
+name = "vmsplice in, 1 page"
+does = "vmsplice(1 page -> pipe) + splice(pipe -> /dev/null), one task, per round"
+run = "pipecase vmsplice-in 1"
+
+[[case]]
+id = "vmsplice-in-16"
+group = "splice"
+name = "vmsplice in, 16 pages"
+does = "the same with 16 pages"
+run = "pipecase vmsplice-in 16"
+
+[[case]]
+id = "vmsplice-in-64"
+group = "splice"
+name = "vmsplice in, 64 pages"
+does = "the same with 64 pages"
+run = "pipecase vmsplice-in 64"
+
+[[case]]
+id = "vmsplice-in-1-threads"
+group = "splice"
+name = "vmsplice in, 1 page, two threads"
+does = "vmsplice(1 page -> pipe) while another thread splices the pipe to /dev/null, per vmsplice()"
+run = "pipecase vmsplice-in 1 threads"
+
+[[case]]
+id = "vmsplice-in-16-threads"
+group = "splice"
+name = "vmsplice in, 16 pages, two threads"
+does = "the same with 16 pages"
+run = "pipecase vmsplice-in 16 threads"
+
+[[case]]
+id = "vmsplice-out-1"
+group = "splice"
+name = "vmsplice out, 1 page"
+does = "write(1 page) + vmsplice(pipe -> memory), per round"
+run = "pipecase vmsplice-out 1"
+
+[[case]]
+id = "vmsplice-out-16"
+group = "splice"
+name = "vmsplice out, 16 pages"
+does = "the same with 16 pages"
+run = "pipecase vmsplice-out 16"
+
+[group.file]
+title = "splice() from a full pipe into a file"
+
+[[case]]
+id = "into-file-1x1m"
+group = "file"
+name = "pipe into a file, one 1 MiB writer"
+does = "one process of write(1 MiB) keeps a 1 MiB pipe full, splice() of 1 MiB at a time into tmpfs, per MiB"
+run = "pipecase splice-file 1 1048576 spread"
+
+[[case]]
+id = "into-file-4x64k"
+group = "file"
+name = "pipe into a file, four 64 KiB writers"
+does = "the same with four processes of write(64 KiB)"
+run = "pipecase splice-file 4 65536 spread"
+
+[[case]]
+id = "into-file-1x4k"
+group = "file"
+name = "pipe into a file, one 4 KiB writer"
+does = "the same with one process of write(4 KiB)"
+run = "pipecase splice-file 1 4096 spread"
+
+[[case]]
+id = "into-file-2-same"
+group = "file"
+name = "pipe into a file, two writers on the splicer's CPU"
+does = "the same with two processes of write(64 KiB) on the CPU of the splice()"
+run = "pipecase splice-file 2 65536 same"
+
+[group.fuse]
+title = "FUSE servers that splice"
+
+[[case]]
+id = "fuse-reply-2"
+group = "fuse"
+name = "FUSE reply of 2 buffers"
+does = "splice() of a reply of 2 buffers from a pipe into /dev/fuse, with the vmsplice()s that fill the pipe, per reply"
+run = "fusecase reply 2"
+
+[[case]]
+id = "fuse-reply-16"
+group = "fuse"
+name = "FUSE reply of 16 buffers"
+does = "the same with 16 buffers"
+run = "fusecase reply 16"
+
+[[case]]
+id = "fuse-reply-256"
+group = "fuse"
+name = "FUSE reply of 256 buffers"
+does = "the same with 256 buffers"
+run = "fusecase reply 256"
+
+[[case]]
+id = "fuse-read"
+group = "fuse"
+name = "1 MiB reads on a FUSE mount"
+does = "the server splices the data from a file through a pipe into /dev/fuse, per MiB"
+run = "fusecase read"
+
+[group.uring]
+title = "io_uring on pipes"
+
+[[case]]
+id = "uring-1"
+group = "uring"
+name = "io_uring 1-byte write+read"
+does = "a write and a read request of 1 byte on one pipe, each waited for, per round"
+run = "uringcase 1 fresh"
+
+[[case]]
+id = "uring-4k"
+group = "uring"
+name = "io_uring 4 KiB write+read"
+does = "the same with 4 KiB"
+run = "uringcase 4096 fresh"
+
+[[case]]
+id = "uring-1-spliced"
+group = "uring"
+name = "io_uring 1-byte write+read, spliced before"
+does = "the same on a pipe that was spliced into and out of once"
+run = "uringcase 1 spliced"
+
+[[case]]
+id = "uring-4k-spliced"
+group = "uring"
+name = "io_uring 4 KiB write+read, spliced before"
+does = "the same with 4 KiB"
+run = "uringcase 4096 spliced"
+
+[group.fio]
+title = "fio with its splice engines"
+
+[[case]]
+id = "fio-tmpfs-read-4k-1"
+group = "fio"
+name = "fio splice read, tmpfs, 4 KiB, 1 job"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs read 4k 1"
+
+[[case]]
+id = "fio-tmpfs-read-4k-4"
+group = "fio"
+name = "fio splice read, tmpfs, 4 KiB, 4 jobs"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs read 4k 4"
+
+[[case]]
+id = "fio-tmpfs-read-64k-1"
+group = "fio"
+name = "fio splice read, tmpfs, 64 KiB, 1 job"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs read 64k 1"
+
+[[case]]
+id = "fio-tmpfs-read-64k-4"
+group = "fio"
+name = "fio splice read, tmpfs, 64 KiB, 4 jobs"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs read 64k 4"
+
+[[case]]
+id = "fio-tmpfs-read-1m-1"
+group = "fio"
+name = "fio splice read, tmpfs, 1 MiB, 1 job"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs read 1m 1"
+
+[[case]]
+id = "fio-tmpfs-read-1m-4"
+group = "fio"
+name = "fio splice read, tmpfs, 1 MiB, 4 jobs"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs read 1m 4"
+
+[[case]]
+id = "fio-tmpfs-write-4k-1"
+group = "fio"
+name = "fio splice write, tmpfs, 4 KiB, 1 job"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs write 4k 1"
+
+[[case]]
+id = "fio-tmpfs-write-4k-4"
+group = "fio"
+name = "fio splice write, tmpfs, 4 KiB, 4 jobs"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs write 4k 4"
+
+[[case]]
+id = "fio-tmpfs-write-64k-1"
+group = "fio"
+name = "fio splice write, tmpfs, 64 KiB, 1 job"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs write 64k 1"
+
+[[case]]
+id = "fio-tmpfs-write-64k-4"
+group = "fio"
+name = "fio splice write, tmpfs, 64 KiB, 4 jobs"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs write 64k 4"
+
+[[case]]
+id = "fio-tmpfs-write-1m-1"
+group = "fio"
+name = "fio splice write, tmpfs, 1 MiB, 1 job"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs write 1m 1"
+
+[[case]]
+id = "fio-tmpfs-write-1m-4"
+group = "fio"
+name = "fio splice write, tmpfs, 1 MiB, 4 jobs"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file tmpfs write 1m 4"
+
+[[case]]
+id = "fio-ext4-read-4k-1"
+group = "fio"
+name = "fio splice read, ext4, 4 KiB, 1 job"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 read 4k 1"
+
+[[case]]
+id = "fio-ext4-read-4k-4"
+group = "fio"
+name = "fio splice read, ext4, 4 KiB, 4 jobs"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 read 4k 4"
+
+[[case]]
+id = "fio-ext4-read-64k-1"
+group = "fio"
+name = "fio splice read, ext4, 64 KiB, 1 job"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 read 64k 1"
+
+[[case]]
+id = "fio-ext4-read-64k-4"
+group = "fio"
+name = "fio splice read, ext4, 64 KiB, 4 jobs"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 read 64k 4"
+
+[[case]]
+id = "fio-ext4-read-1m-1"
+group = "fio"
+name = "fio splice read, ext4, 1 MiB, 1 job"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 read 1m 1"
+
+[[case]]
+id = "fio-ext4-read-1m-4"
+group = "fio"
+name = "fio splice read, ext4, 1 MiB, 4 jobs"
+does = "splice(file -> pipe) + vmsplice(pipe -> memory) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 read 1m 4"
+
+[[case]]
+id = "fio-ext4-write-4k-1"
+group = "fio"
+name = "fio splice write, ext4, 4 KiB, 1 job"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 write 4k 1"
+
+[[case]]
+id = "fio-ext4-write-4k-4"
+group = "fio"
+name = "fio splice write, ext4, 4 KiB, 4 jobs"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 4 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 write 4k 4"
+
+[[case]]
+id = "fio-ext4-write-64k-1"
+group = "fio"
+name = "fio splice write, ext4, 64 KiB, 1 job"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 write 64k 1"
+
+[[case]]
+id = "fio-ext4-write-64k-4"
+group = "fio"
+name = "fio splice write, ext4, 64 KiB, 4 jobs"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 64 KiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 write 64k 4"
+
+[[case]]
+id = "fio-ext4-write-1m-1"
+group = "fio"
+name = "fio splice write, ext4, 1 MiB, 1 job"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 write 1m 1"
+
+[[case]]
+id = "fio-ext4-write-1m-4"
+group = "fio"
+name = "fio splice write, ext4, 1 MiB, 4 jobs"
+does = "vmsplice(memory -> pipe) + splice(pipe -> file) on 64 MiB files in the page cache, 1 MiB blocks, per MiB over all jobs"
+run = "fiocase.sh file ext4 write 1m 4"
+
+[[case]]
+id = "fio-net-4k-1"
+group = "fio"
+name = "fio netsplice over TCP, 4 KiB, 1 pair"
+does = "senders: memory -> pipe -> socket, receivers: socket -> pipe, loopback, per MiB received"
+run = "fiocase.sh net 4k 1"
+
+[[case]]
+id = "fio-net-4k-4"
+group = "fio"
+name = "fio netsplice over TCP, 4 KiB, 4 pairs"
+does = "senders: memory -> pipe -> socket, receivers: socket -> pipe, loopback, per MiB received"
+run = "fiocase.sh net 4k 4"
+
+[[case]]
+id = "fio-net-16k-1"
+group = "fio"
+name = "fio netsplice over TCP, 16 KiB, 1 pair"
+does = "senders: memory -> pipe -> socket, receivers: socket -> pipe, loopback, per MiB received"
+run = "fiocase.sh net 16k 1"
+
+[[case]]
+id = "fio-net-16k-4"
+group = "fio"
+name = "fio netsplice over TCP, 16 KiB, 4 pairs"
+does = "senders: memory -> pipe -> socket, receivers: socket -> pipe, loopback, per MiB received"
+run = "fiocase.sh net 16k 4"
+
+[[case]]
+id = "fio-net-32k-1"
+group = "fio"
+name = "fio netsplice over TCP, 32 KiB, 1 pair"
+does = "senders: memory -> pipe -> socket, receivers: socket -> pipe, loopback, per MiB received"
+run = "fiocase.sh net 32k 1"
+
+[[case]]
+id = "fio-net-32k-4"
+group = "fio"
+name = "fio netsplice over TCP, 32 KiB, 4 pairs"
+does = "senders: memory -> pipe -> socket, receivers: socket -> pipe, loopback, per MiB received"
+run = "fiocase.sh net 32k 4"
+
+[group.build]
+title = "Real use"
+
+[[case]]
+id = "kernel-build"
+group = "build"
+name = "kernel build, make -j with all CPUs"
+does = "defconfig vmlinux on a tmpfs; make and its sub-makes pass job tokens through a pipe, seconds per build"
+run = "kbuildcase.sh {sources}/linux.tar.zst"
+timeout = 900
+
+[[case]]
+id = "kernel-build-2x"
+group = "build"
+name = "kernel build, make -j with twice the CPUs"
+does = "the same with two jobs per CPU"
+run = "kbuildcase.sh {sources}/linux.tar.zst 2x"
+timeout = 900
+
+[[case]]
+id = "kernel-build-half"
+group = "build-half"
+name = "kernel build, make -j with half the CPUs"
+does = "the same with one job for two CPUs"
+run = "kbuildcase.sh {sources}/linux.tar.zst half"
+timeout = 900
+
+[group.build-half]
+title = "Real use, a job for every core"
+
+# Programs that people run and that use pipes, as they come with the system that
+# the guest runs on. The session says which of them are also counted: "slowpaths".
+[group.work]
+title = "Programs that use pipes"
+
+[[case]]
+id = "work-kernel-build"
+group = "work"
+name = "kernel build, make -j with all CPUs"
+does = "defconfig vmlinux; gcc -pipe: the compiler writes to the assembler through a pipe, make passes its job tokens through one"
+run = "workload.sh kernel-build {sources}"
+timeout = 900
+
+[[case]]
+id = "work-tar-zstd-tar"
+group = "work"
+name = "tar -c | zstd | tar --zstd -x"
+does = "the source of a kernel, from one directory into another one"
+run = "workload.sh tar-zstd-tar {sources}"
+timeout = 300
+
+[[case]]
+id = "work-git-log-cat"
+group = "work"
+name = "git log -p | cat"
+does = "the last commits of the kernel with their diffs"
+run = "workload.sh git-log-cat {sources}"
+timeout = 300
+
+[[case]]
+id = "work-git-archive-tar"
+group = "work"
+name = "git archive | tar -x"
+does = "the source of a kernel out of a git repository"
+run = "workload.sh git-archive-tar {sources}"
+timeout = 300
+
+[[case]]
+id = "work-find-sort-uniq"
+group = "work"
+name = "find | sort | uniq -c, 20 times"
+does = "the names of all files in the source of a kernel"
+run = "workload.sh find-sort-uniq {sources}"
+timeout = 300
+
+# cat and sort of coreutils 9.12, the same on every machine (coreutils.sh), and the
+# Python of the machine. The data comes from memory and the files are in the page
+# cache, see programs/real.sh.
+[group.real]
+title = "Real programs"
+
+[[case]]
+id = "real-sort-100m"
+group = "real"
+name = "sort, 100 MB of lines from a pipe"
+does = "LC_ALL=C sort > /dev/null, the lines come in 64 KiB writes, seconds per sort"
+run = "real.sh sort-100m {opt}"
+timeout = 300
+
+[[case]]
+id = "real-sort-100m-4k"
+group = "real"
+name = "sort, 100 MB of lines in 4 KiB writes"
+does = "the same, the lines come in 4 KiB writes"
+run = "real.sh sort-100m-4k {opt}"
+timeout = 300
+
+[[case]]
+id = "real-sort-1g"
+group = "real"
+name = "sort, 1 GB of lines from a pipe"
+does = "the same with 1 GB in 64 KiB writes"
+run = "real.sh sort-1g {opt}"
+timeout = 300
+
+[[case]]
+id = "real-python-read-4k"
+group = "real"
+name = "Python, os.read() of 4 KiB"
+does = "reads a pipe until its end, per MiB; the writer writes 64 KiB at a time"
+run = "real.sh python-read-4k {opt}"
+timeout = 300
+
+[[case]]
+id = "real-python-read-64k"
+group = "real"
+name = "Python, os.read() of 64 KiB"
+does = "the same with 64 KiB"
+run = "real.sh python-read-64k {opt}"
+timeout = 300
+
+[[case]]
+id = "real-python-read-1m"
+group = "real"
+name = "Python, os.read() of 1 MiB"
+does = "the same with 1 MiB, it gets what the pipe has"
+run = "real.sh python-read-1m {opt}"
+timeout = 300
+
+[[case]]
+id = "real-python-run"
+group = "real"
+name = "Python, subprocess.run(), 100 MB"
+does = "capture_output=True: the output of a program that prints 100 MB, per MiB"
+run = "real.sh python-run {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-file-pipe-tmpfs"
+group = "real"
+name = "cat FILE | reader, tmpfs"
+does = "512 MiB in the page cache; the reader read()s 128 KiB at a time, per MiB"
+run = "real.sh cat-file-pipe-tmpfs {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-pipe-file-tmpfs"
+group = "real"
+name = "writer | cat > FILE, tmpfs"
+does = "512 MiB into a new file; the writer write()s 64 KiB at a time, per MiB"
+run = "real.sh cat-pipe-file-tmpfs {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-file-file-tmpfs"
+group = "real"
+name = "cat FILE > FILE2, tmpfs"
+does = "512 MiB into a new file, per MiB"
+run = "real.sh cat-file-file-tmpfs {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-file-null-tmpfs"
+group = "real"
+name = "cat FILE > /dev/null, tmpfs"
+does = "512 MiB in the page cache, 16 times in one call of cat, per MiB"
+run = "real.sh cat-file-null-tmpfs {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-file-pipe-ext4"
+group = "real"
+name = "cat FILE | reader, ext4"
+does = "512 MiB in the page cache; the reader read()s 128 KiB at a time, per MiB"
+run = "real.sh cat-file-pipe-ext4 {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-pipe-file-ext4"
+group = "real"
+name = "writer | cat > FILE, ext4"
+does = "512 MiB into a new file; the writer write()s 64 KiB at a time, per MiB"
+run = "real.sh cat-pipe-file-ext4 {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-file-file-ext4"
+group = "real"
+name = "cat FILE > FILE2, ext4"
+does = "512 MiB into a new file, per MiB"
+run = "real.sh cat-file-file-ext4 {opt}"
+timeout = 300
+
+[[case]]
+id = "real-cat-file-null-ext4"
+group = "real"
+name = "cat FILE > /dev/null, ext4"
+does = "512 MiB in the page cache, 16 times in one call of cat, per MiB"
+run = "real.sh cat-file-null-ext4 {opt}"
+timeout = 300
+
+# The many-tasks cases are written out by the driver for every number of tasks
+# a session asks for: {n} is that number. "op": one read() or write() that moved
+# data, or one token for the jobserver.
+
+[group.shared]
+title = "Many tasks on one pipe"
+
+[[many]]
+id = "shared-1b-proc"
+group = "shared"
+name = "{n} processes on one pipe, 1 byte"
+does = "half of them write 1 byte at a time, half read; one task does both, per call"
+run = "manytasks shared {n} 1 proc block"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-1b-thread"
+group = "shared"
+name = "{n} threads on one pipe, 1 byte"
+does = "the same with threads"
+run = "manytasks shared {n} 1 thread block"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-4k-proc"
+group = "shared"
+name = "{n} processes on one pipe, 4 KiB"
+does = "the same with 4 KiB"
+run = "manytasks shared {n} 4096 proc block"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-4k-thread"
+group = "shared"
+name = "{n} threads on one pipe, 4 KiB"
+does = "the same with threads"
+run = "manytasks shared {n} 4096 thread block"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-1b-proc-poll"
+group = "shared"
+name = "{n} processes on one pipe, 1 byte, poll()"
+does = "O_NONBLOCK and poll() when a call would block, per call"
+run = "manytasks shared {n} 1 proc poll"
+counts = [2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-1b-thread-poll"
+group = "shared"
+name = "{n} threads on one pipe, 1 byte, poll()"
+does = "the same with threads"
+run = "manytasks shared {n} 1 thread poll"
+counts = [2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-4k-proc-poll"
+group = "shared"
+name = "{n} processes on one pipe, 4 KiB, poll()"
+does = "the same with 4 KiB"
+run = "manytasks shared {n} 4096 proc poll"
+counts = [2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "shared-4k-thread-poll"
+group = "shared"
+name = "{n} threads on one pipe, 4 KiB, poll()"
+does = "the same with threads"
+run = "manytasks shared {n} 4096 thread poll"
+counts = [2, 8, 16, 64, 128, 256]
+
+[group.jobserver]
+title = "Jobserver: one writer of 1-byte tokens, many readers"
+
+[[many]]
+id = "jobserver-proc"
+group = "jobserver"
+name = "jobserver, {n} reader processes"
+does = "they block in read(1), per token"
+run = "manytasks jobserver {n} proc block"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "jobserver-thread"
+group = "jobserver"
+name = "jobserver, {n} reader threads"
+does = "the same with threads"
+run = "manytasks jobserver {n} thread block"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "jobserver-proc-poll"
+group = "jobserver"
+name = "jobserver, {n} reader processes, poll()"
+does = "O_NONBLOCK readers that poll() for a token, per token"
+run = "manytasks jobserver {n} proc poll"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "jobserver-thread-poll"
+group = "jobserver"
+name = "jobserver, {n} reader threads, poll()"
+does = "the same with threads"
+run = "manytasks jobserver {n} thread poll"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[group.jobserver-free]
+title = "Jobserver whose writer the scheduler may move"
+
+[group.messages]
+title = "64 KiB messages through a 1 MiB pipe"
+
+[[case]]
+id = "messages-1x1-proc"
+group = "messages"
+name = "1 writer, 1 reader, processes"
+does = "64 KiB messages, per MiB"
+run = "manytasks messages 1 1 65536 1048576 proc"
+
+[[case]]
+id = "messages-2x5-proc"
+group = "messages"
+name = "2 writers, 5 readers, processes"
+does = "the same"
+run = "manytasks messages 2 5 65536 1048576 proc"
+
+[[case]]
+id = "messages-5x10-proc"
+group = "messages"
+name = "5 writers, 10 readers, processes"
+does = "the same"
+run = "manytasks messages 5 10 65536 1048576 proc"
+
+[[case]]
+id = "messages-1x1-thread"
+group = "messages"
+name = "1 writer, 1 reader, threads"
+does = "the same with threads"
+run = "manytasks messages 1 1 65536 1048576 thread"
+
+[[case]]
+id = "messages-2x5-thread"
+group = "messages"
+name = "2 writers, 5 readers, threads"
+does = "the same"
+run = "manytasks messages 2 5 65536 1048576 thread"
+
+[[case]]
+id = "messages-5x10-thread"
+group = "messages"
+name = "5 writers, 10 readers, threads"
+does = "the same"
+run = "manytasks messages 5 10 65536 1048576 thread"
+
+[[case]]
+id = "messages-2x5-thread-touched"
+group = "messages-touched"
+name = "2 writers, 5 readers, threads"
+does = "the same with threads that have touched their buffers before the first read() or write()"
+run = "manytasks messages 2 5 65536 1048576 thread touched"
+
+[[case]]
+id = "messages-5x10-thread-touched"
+group = "messages-touched"
+name = "5 writers, 10 readers, threads"
+does = "the same with threads that have touched their buffers before the first read() or write()"
+run = "manytasks messages 5 10 65536 1048576 thread touched"
+
+[group.messages-touched]
+title = "64 KiB messages, no page fault in the first read() or write()"
+
+[group.mixed]
+title = "splice() or vmsplice() into a pipe while others sleep for space in write()"
+
+[[case]]
+id = "mixed-splice-2"
+group = "mixed"
+name = "splice() of a file, 2 writers"
+does = "one task splices 64 KiB at a time from a file into a default pipe, the others write 4 KiB at a time, one reader, per MiB read"
+run = "manytasks mixed 2 splice"
+
+[[case]]
+id = "mixed-splice-8"
+group = "mixed"
+name = "splice() of a file, 8 writers"
+does = "one task splices 64 KiB at a time from a file into a default pipe, the others write 4 KiB at a time, one reader, per MiB read"
+run = "manytasks mixed 8 splice"
+
+[[case]]
+id = "mixed-vmsplice-2"
+group = "mixed"
+name = "vmsplice() of never-touched memory, 2 writers"
+does = "the same with a vmsplice() of 64 KiB that were never touched"
+run = "manytasks mixed 2 vmsplice"
+
+[[case]]
+id = "mixed-vmsplice-8"
+group = "mixed"
+name = "vmsplice() of never-touched memory, 8 writers"
+does = "the same with a vmsplice() of 64 KiB that were never touched"
+run = "manytasks mixed 8 vmsplice"
+
+[group.mixed-late]
+title = "splice() of a file into a pipe, nobody else writes and the reader comes back later"
+
+[[case]]
+id = "mixed-splice-0"
+group = "mixed-late"
+name = "splice() of a file and a reader"
+does = "one task splices 64 KiB at a time from a file into a default pipe, one reader, per MiB read"
+run = "manytasks mixed 0 splice"
+
+[[case]]
+id = "mixed-splice-0-late-1000"
+group = "mixed-late"
+name = "the reader burns 1 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 1"
+
+[[case]]
+id = "mixed-splice-0-late-1500"
+group = "mixed-late"
+name = "the reader burns 1.5 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 1.5"
+
+[[case]]
+id = "mixed-splice-0-late-2000"
+group = "mixed-late"
+name = "the reader burns 2 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 2"
+
+[[case]]
+id = "mixed-splice-0-late-2500"
+group = "mixed-late"
+name = "the reader burns 2.5 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 2.5"
+
+[[case]]
+id = "mixed-splice-0-late-3000"
+group = "mixed-late"
+name = "the reader burns 3 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 3"
+
+[[case]]
+id = "mixed-splice-0-late-3500"
+group = "mixed-late"
+name = "the reader burns 3.5 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 3.5"
+
+[[case]]
+id = "mixed-splice-0-late-4000"
+group = "mixed-late"
+name = "the reader burns 4 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 4"
+
+[[case]]
+id = "mixed-splice-0-late-5000"
+group = "mixed-late"
+name = "the reader burns 5 us after every read()"
+does = "the same with a reader that does something else in between"
+run = "manytasks mixed 0 splice 5"
+
+[[many]]
+id = "jobserver-free-proc"
+group = "jobserver-free"
+name = "jobserver with a free writer, {n} reader processes"
+does = "the same, the writer isn't bound to a CPU"
+run = "manytasks jobserver {n} proc block free"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "jobserver-free-proc-poll"
+group = "jobserver-free"
+name = "jobserver with a free writer, {n} reader processes, poll()"
+does = "the same, the writer isn't bound to a CPU"
+run = "manytasks jobserver {n} proc poll free"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "jobserver-free-thread"
+group = "jobserver-free"
+name = "jobserver with a free writer, {n} reader threads"
+does = "the same, the writer isn't bound to a CPU"
+run = "manytasks jobserver {n} thread block free"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[[many]]
+id = "jobserver-free-thread-poll"
+group = "jobserver-free"
+name = "jobserver with a free writer, {n} reader threads, poll()"
+does = "the same, the writer isn't bound to a CPU"
+run = "manytasks jobserver {n} thread poll free"
+counts = [1, 2, 8, 16, 64, 128, 256]
+
+[group.readers]
+title = "Many readers of one pipe, 1 MiB at a time into memory that isn't there"
+
+[[many]]
+id = "readers-fresh"
+group = "readers"
+name = "{n} readers"
+does = "one thread writes 64 KiB at a time into a 1 MiB pipe, N threads read 1 MiB at a time, every page of the buffer takes a page fault in every read(), per MiB"
+run = "readers {n} 1048576 1048576 fresh"
+counts = [2, 16, 64, 256]
+
+[[many]]
+id = "readers-fresh-switches"
+group = "readers"
+name = "{n} readers, context switches"
+does = "context switches of the whole machine while they read, per 1e9 bytes"
+run = "readers {n} 1048576 1048576 fresh switches"
+counts = [2, 16, 64, 256]
+
+[group.latency]
+title = "How late a realtime task runs on the CPU of the pipe I/O, 99.9% of the wakeups"
+
+[[case]]
+id = "latency-idle"
+group = "latency"
+name = "nothing else on the CPU"
+does = "a SCHED_FIFO thread sleeps until a point in time every 100 us and looks at how late it runs"
+run = "latency 65536 0 idle"
+
+[[case]]
+id = "latency-4k"
+group = "latency"
+name = "next to write+read of 4 KiB"
+does = "the same with a task on the same CPU that writes and reads 4 KiB on one pipe all the time"
+run = "latency 4096 0"
+
+[[case]]
+id = "latency-64k"
+group = "latency"
+name = "next to write+read of 64 KiB"
+does = "the same with 64 KiB"
+run = "latency 65536 0"
+
+[[case]]
+id = "latency-1m"
+group = "latency"
+name = "next to write+read of 1 MiB"
+does = "the same with 1 MiB on a 1 MiB pipe"
+run = "latency 1048576 1048576"
+
+[group.holds]
+title = "How long the pipe is locked, with CONFIG_LOCK_STAT"
+
+[[case]]
+id = "hold-max-rw-4k"
+group = "holds"
+name = "write+read of 4 KiB, longest"
+does = "longest time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh max pipecase rw 4096"
+
+[[case]]
+id = "hold-max-rw-64k"
+group = "holds"
+name = "write+read of 64 KiB, longest"
+does = "longest time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh max pipecase rw 65536"
+
+[[case]]
+id = "hold-max-rw-1m"
+group = "holds"
+name = "write+read of 1 MiB, longest"
+does = "longest time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh max pipecase rw 1048576"
+
+[[case]]
+id = "hold-max-big-write"
+group = "holds"
+name = "128 KiB writes into a default pipe, longest"
+does = "longest time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh max pipecase big-write 131072"
+
+[[case]]
+id = "hold-max-file-null-1m"
+group = "holds"
+name = "splice() of 1 MiB to /dev/null, longest"
+does = "longest time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh max pipecase file-null 1048576"
+
+[[case]]
+id = "hold-max-into-file"
+group = "holds"
+name = "splice() of 1 MiB from a pipe into a file, longest"
+does = "longest time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh max pipecase splice-file 1 1048576 spread"
+
+[[case]]
+id = "hold-avg-rw-4k"
+group = "holds"
+name = "write+read of 4 KiB, average"
+does = "average time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh avg pipecase rw 4096"
+
+[[case]]
+id = "hold-avg-rw-64k"
+group = "holds"
+name = "write+read of 64 KiB, average"
+does = "average time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh avg pipecase rw 65536"
+
+[[case]]
+id = "hold-avg-rw-1m"
+group = "holds"
+name = "write+read of 1 MiB, average"
+does = "average time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh avg pipecase rw 1048576"
+
+[[case]]
+id = "hold-avg-big-write"
+group = "holds"
+name = "128 KiB writes into a default pipe, average"
+does = "average time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh avg pipecase big-write 131072"
+
+[[case]]
+id = "hold-avg-file-null-1m"
+group = "holds"
+name = "splice() of 1 MiB to /dev/null, average"
+does = "average time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh avg pipecase file-null 1048576"
+
+[[case]]
+id = "hold-avg-into-file"
+group = "holds"
+name = "splice() of 1 MiB from a pipe into a file, average"
+does = "average time that a pipe is locked meanwhile, interrupts included"
+run = "lockhold.sh avg pipecase splice-file 1 1048576 spread"
+
+# What Intel's kernel test robot measures pipes and splice() with, see programs/lkp.sh. The
+# first group has what it has reported for commits to pipes and splice() from 2014 to 2026,
+# with the same numbers of instances. Of what it runs for longer or more often the 5 boots
+# get a part each: hackbench once instead of 4 or 8 times, netperf for 60 instead of 300 s.
+[group.lkp]
+title = "The kernel test robot: reported for pipes and splice()"
+
+[group.lkp2]
+title = "The kernel test robot: more of its cases with pipes"
+
+[group.wakes]
+title = "Who wakes whom, counted with probes: sleeps per MiB of all tasks"
+
+[group.roles]
+title = "Cycles of the readers, writers and splicers, sampled: cycles per MiB of all tasks"
+
+[group.roles-more]
+title = "Cycles of the readers, writers and splicers, sampled: more rows"
+
+[group.pages]
+title = "Who allocates and frees the pages of the pipe, counted with probes: pages allocated per MiB"
+
+[group.split]
+title = "The time inside of write() before and after it has the pipe locked, with probes: us in write() per MiB"
+
+[[case]]
+id = "lkp-pipeherd-1"
+group = "lkp"
+name = "stress-ng pipeherd, 1"
+does = "stress-ng pipeherd, time per bogo operation: many tasks pass a token on through one pipe"
+run = "lkp.sh {opt} stress-ng pipeherd 1 60"
+timeout = 180
+
+[[case]]
+id = "lkp-pipeherd-10p"
+group = "lkp"
+name = "stress-ng pipeherd, 10%"
+does = "stress-ng pipeherd, time per bogo operation: many tasks pass a token on through one pipe"
+run = "lkp.sh {opt} stress-ng pipeherd 10% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-pipeherd-100p"
+group = "lkp"
+name = "stress-ng pipeherd, 100%"
+does = "stress-ng pipeherd, time per bogo operation: many tasks pass a token on through one pipe"
+run = "lkp.sh {opt} stress-ng pipeherd 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-sendfile"
+group = "lkp"
+name = "stress-ng sendfile, 100%"
+does = "stress-ng sendfile, time per bogo operation: sendfile() from a file to /dev/null"
+run = "lkp.sh {opt} stress-ng sendfile 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-ring-pipe"
+group = "lkp"
+name = "stress-ng ring-pipe, 100%"
+does = "stress-ng ring-pipe, time per bogo operation: data goes round a ring of pipes"
+run = "lkp.sh {opt} stress-ng ring-pipe 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-poll"
+group = "lkp"
+name = "stress-ng poll, 100%"
+does = "stress-ng poll, time per bogo operation: poll(), ppoll(), select() and pselect() on pipes with a timeout of zero"
+run = "lkp.sh {opt} stress-ng poll 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-vm-splice"
+group = "lkp"
+name = "stress-ng vm-splice, 100%"
+does = "stress-ng vm-splice, time per bogo operation: vmsplice() of memory into a pipe and out of it"
+run = "lkp.sh {opt} stress-ng vm-splice 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-hackbench-process-50p"
+group = "lkp"
+name = "hackbench --pipe, process, 50%"
+does = "hackbench through pipes, as many groups of 40 tasks"
+run = "lkp.sh {opt} hackbench process 50% 1"
+timeout = 900
+
+[[case]]
+id = "lkp-hackbench-threads-800p"
+group = "lkp"
+name = "hackbench --pipe, threads, 800%"
+does = "hackbench through pipes, as many groups of 40 tasks"
+run = "lkp.sh {opt} hackbench threads 800% 1"
+timeout = 900
+
+[[case]]
+id = "lkp-hackbench-process-100p"
+group = "lkp"
+name = "hackbench --pipe, process, 100%"
+does = "hackbench through pipes, as many groups of 40 tasks"
+run = "lkp.sh {opt} hackbench process 100% 1"
+timeout = 900
+
+[[case]]
+id = "lkp-hackbench-threads-100p"
+group = "lkp"
+name = "hackbench --pipe, threads, 100%"
+does = "hackbench through pipes, as many groups of 40 tasks"
+run = "lkp.sh {opt} hackbench threads 100% 1"
+timeout = 900
+
+[[case]]
+id = "lkp-hackbench-process-1600p"
+group = "lkp"
+name = "hackbench --pipe, process, 1600%"
+does = "hackbench through pipes, as many groups of 40 tasks"
+run = "lkp.sh {opt} hackbench process 1600% 1"
+timeout = 900
+
+[[case]]
+id = "lkp-hackbench-threads-1600p"
+group = "lkp"
+name = "hackbench --pipe, threads, 1600%"
+does = "hackbench through pipes, as many groups of 40 tasks"
+run = "lkp.sh {opt} hackbench threads 1600% 1"
+timeout = 900
+
+[[case]]
+id = "lkp-lmbench-latency"
+group = "lkp"
+name = "lmbench3 PIPE, latency, 20%"
+does = "lat_pipe of lmbench3, so many in parallel"
+run = "lkp.sh {opt} lmbench latency 20%"
+timeout = 180
+
+[[case]]
+id = "lkp-lmbench-bandwidth"
+group = "lkp"
+name = "lmbench3 PIPE, bandwidth, 20%"
+does = "bw_pipe of lmbench3, so many in parallel, 1 repetition"
+run = "lkp.sh {opt} lmbench bandwidth 20% 1"
+timeout = 400
+
+[[case]]
+id = "lkp-netperf-sendfile-50p"
+group = "lkp"
+name = "netperf TCP_SENDFILE, 50%"
+does = "sendfile() of 10K at a time over the loopback device, all together"
+run = "lkp.sh {opt} netperf 50% 60"
+timeout = 240
+
+[[case]]
+id = "lkp-netperf-sendfile-200p"
+group = "lkp"
+name = "netperf TCP_SENDFILE, 200%"
+does = "sendfile() of 10K at a time over the loopback device, all together"
+run = "lkp.sh {opt} netperf 200% 60"
+timeout = 240
+
+[[case]]
+id = "lkp-pipe"
+group = "lkp2"
+name = "stress-ng pipe, 100%"
+does = "stress-ng pipe, time per bogo operation: one task writes to a pipe, another one reads"
+run = "lkp.sh {opt} stress-ng pipe 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-splice"
+group = "lkp2"
+name = "stress-ng splice, 100%"
+does = "stress-ng splice, time per bogo operation: splice() through pipes to /dev/null"
+run = "lkp.sh {opt} stress-ng splice 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-tee"
+group = "lkp2"
+name = "stress-ng tee, 100%"
+does = "stress-ng tee, time per bogo operation: tee() and splice() between pipes"
+run = "lkp.sh {opt} stress-ng tee 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-fifo"
+group = "lkp2"
+name = "stress-ng fifo, 100%"
+does = "stress-ng fifo, time per bogo operation: writes and reads of a named pipe"
+run = "lkp.sh {opt} stress-ng fifo 100% 60"
+timeout = 180
+
+[[case]]
+id = "lkp-switch"
+group = "lkp2"
+name = "stress-ng switch, 100%"
+does = "stress-ng switch, time per bogo operation: two tasks switch through a pipe"
+run = "lkp.sh {opt} stress-ng switch 100% 60 --switch-method pipe"
+timeout = 180
+
+[[case]]
+id = "lkp-wis-pipe1-process"
+group = "lkp2"
+name = "will-it-scale pipe1, process, 100%"
+does = "each task writes to a pipe and reads from it"
+run = "lkp.sh {opt} will-it-scale pipe1 process 100% 20"
+timeout = 120
+
+[[case]]
+id = "lkp-wis-pipe1-thread"
+group = "lkp2"
+name = "will-it-scale pipe1, thread, 100%"
+does = "each task writes to a pipe and reads from it"
+run = "lkp.sh {opt} will-it-scale pipe1 thread 100% 20"
+timeout = 120
+
+[[case]]
+id = "lkp-wis-context-switch1-process"
+group = "lkp2"
+name = "will-it-scale context_switch1, process, 100%"
+does = "pairs of tasks switch through two pipes"
+run = "lkp.sh {opt} will-it-scale context_switch1 process 100% 20"
+timeout = 120
+
+[[case]]
+id = "lkp-wis-context-switch1-thread"
+group = "lkp2"
+name = "will-it-scale context_switch1, thread, 100%"
+does = "pairs of tasks switch through two pipes"
+run = "lkp.sh {opt} will-it-scale context_switch1 thread 100% 20"
+timeout = 120
+
+[[case]]
+id = "lkp-unixbench-pipe"
+group = "lkp2"
+name = "unixbench pipe, 100%"
+does = "each task writes 512 bytes to a pipe and reads them"
+run = "lkp.sh {opt} unixbench pipe 100% 3"
+timeout = 180
+
+[[case]]
+id = "lkp-unixbench-context1"
+group = "lkp2"
+name = "unixbench context1, 100%"
+does = "pairs of tasks switch through two pipes"
+run = "lkp.sh {opt} unixbench context1 100% 3"
+timeout = 180
+
+[[case]]
+id = "lkp-perf-pipe-process"
+group = "lkp2"
+name = "perf bench sched pipe, process"
+does = "two tasks switch through two pipes, 10 million times"
+run = "lkp.sh {opt} perf-pipe process 10000000"
+timeout = 400
+
+[[case]]
+id = "lkp-perf-pipe-threads"
+group = "lkp2"
+name = "perf bench sched pipe, threads"
+does = "two tasks switch through two pipes, 10 million times"
+run = "lkp.sh {opt} perf-pipe threads 10000000"
+timeout = 400
+
+[[case]]
+id = "lkp-perf-messaging-process"
+group = "lkp2"
+name = "perf bench sched messaging --pipe, process"
+does = "10 groups of 40 tasks, 100 loops as the robot runs it, the mean of 100 runs"
+run = "lkp.sh {opt} perf-messaging process 10 100 100"
+timeout = 200
+
+[[case]]
+id = "lkp-perf-messaging-thread"
+group = "lkp2"
+name = "perf bench sched messaging --pipe, thread"
+does = "10 groups of 40 tasks, 100 loops as the robot runs it, the mean of 500 runs"
+run = "lkp.sh {opt} perf-messaging thread 10 100 500"
+timeout = 200
+
+# Who wakes whom, counted with probes (wakes.sh): not timed, the columns are counts.
+[[case]]
+id = "wakes-python-read-4k"
+group = "wakes"
+name = "who wakes whom: Python, os.read() of 4 KiB"
+does = "all sleeps of both sides per MiB, \"pipe-bench also\" has who woke whom"
+run = "wakecase.sh real.sh python-read-4k {opt}"
+timeout = 180
+
+[[case]]
+id = "wakes-mixed-splice-2"
+group = "wakes"
+name = "who wakes whom: splice() of a file, 2 writers"
+does = "the same"
+run = "wakecase.sh manytasks mixed 2 splice"
+timeout = 120
+
+[[case]]
+id = "wakes-mixed-splice-8"
+group = "wakes"
+name = "who wakes whom: splice() of a file, 8 writers"
+does = "the same"
+run = "wakecase.sh manytasks mixed 8 splice"
+timeout = 120
+
+# Where each side of a pipe spends its cycles (byrole.sh): not timed, the columns are cycles.
+[[case]]
+id = "roles-python-read-4k"
+group = "roles"
+name = "by task: Python, os.read() of 4 KiB"
+does = "the cycles of all tasks per MiB, \"pipe-bench also\" has them by reader and writer and by function"
+run = "rolecase.sh real.sh python-read-4k {opt}"
+timeout = 240
+
+[[case]]
+id = "roles-mixed-splice-8"
+group = "roles"
+name = "by task: splice() of a file, 8 writers"
+does = "the cycles of all tasks per MiB, \"pipe-bench also\" has them by reader, writer and splicer and by function"
+run = "rolecase.sh manytasks mixed 8 splice"
+timeout = 240
+
+[[case]]
+id = "roles-mixed-vmsplice-8"
+group = "roles-more"
+name = "by task: vmsplice() of never-touched memory, 8 writers"
+does = "the cycles of all tasks per MiB, \"pipe-bench also\" has them by task and by function"
+run = "rolecase.sh manytasks mixed 8 vmsplice"
+timeout = 240
+
+[[case]]
+id = "roles-into-file-4x64k"
+group = "roles-more"
+name = "by task: pipe into a file, four 64 KiB writers"
+does = "the same, the splicer takes what is in the pipe into a file on tmpfs"
+run = "rolecase.sh pipecase splice-file 4 65536 spread"
+timeout = 240
+
+[[case]]
+id = "roles-messages-5x10-thread"
+group = "roles-more"
+name = "by task: 64 KiB messages, 5 writers, 10 readers, threads"
+does = "the cycles of all tasks per MiB, \"pipe-bench also\" has them by task and by function"
+run = "rolecase.sh manytasks messages 5 10 65536 1048576 thread"
+timeout = 240
+
+# Who allocates the pages of a pipe and who frees them (pages.sh): not timed, the columns are pages.
+[[case]]
+id = "pages-mixed-splice-8"
+group = "pages"
+name = "pages: splice() of a file, 8 writers"
+does = "the pages that all tasks allocated per MiB, \"pipe-bench also\" has them by who allocated and who freed them and per write()"
+run = "pagecase.sh manytasks mixed 8 splice"
+timeout = 120
+
+[[case]]
+id = "pages-mixed-vmsplice-8"
+group = "pages"
+name = "pages: vmsplice() of never-touched memory, 8 writers"
+does = "the same; the splicer's pages are the ones that its page faults allocate"
+run = "pagecase.sh manytasks mixed 8 vmsplice"
+timeout = 120
+
+# How long the writer's write() calls take, split around the lock (splitcase.sh): three probes per write().
+[[case]]
+id = "split-python-read-4k"
+group = "split"
+name = "write(): Python, os.read() of 4 KiB"
+does = "the time inside of the writer's write() calls per MiB, \"pipe-bench also\" has it before and after the pipe is locked, and what the run with the probes was like"
+run = "splitcase.sh real.sh python-read-4k {opt}"
+timeout = 240
+
+# The real use-cases that must not regress, see usecase.sh.
+# The time is the wall time of the whole command, and "pipe-bench also" has the CPU time
+# of everything that it started, from the cgroup that it ran in.
+[group.uc7]
+title = "U7: a program that captures what a child prints"
+
+[group.uc4]
+title = "U4: text through a pipeline"
+
+[group.uc6]
+title = "U6: git"
+
+[group.uc9]
+title = "U9: a web server that sends files"
+
+[[case]]
+id = "uc7-py-run"
+group = "uc7"
+name = "Python, subprocess.run(capture_output=True)"
+does = "20 times cat of a file of 100 MB, captured; the time of the whole Python process"
+run = "usecase.sh uc7-py-run {sources} {opt}"
+timeout = 300
+
+[[case]]
+id = "uc7-py-asyncio"
+group = "uc7"
+name = "Python, asyncio subprocess and communicate()"
+does = "the same with asyncio.create_subprocess_exec()"
+run = "usecase.sh uc7-py-asyncio {sources} {opt}"
+timeout = 300
+
+[[case]]
+id = "uc7-go-output"
+group = "uc7"
+name = "Go, exec.Command().Output()"
+does = "the same from a Go program"
+run = "usecase.sh uc7-go-output {sources} {opt}"
+timeout = 300
+
+[[case]]
+id = "uc7-py-small"
+group = "uc7"
+name = "Python, 5000 small captures"
+does = "5000 times subprocess.run([\"git\", \"--version\"], capture_output=True)"
+run = "usecase.sh uc7-py-small {sources} {opt}"
+timeout = 300
+
+[[case]]
+id = "uc4-cat-wc-ext4-1m"
+group = "uc4"
+name = "GNU cat 9.12 FILE | wc -l, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through which makes its pipe 512 KiB and splices the file into it; reads of 64 KiB"
+run = "usecase.sh uc4-cat-wc-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat-grep-ext4-1m"
+group = "uc4"
+name = "GNU cat 9.12 FILE | grep -c, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through which makes its pipe 512 KiB and splices the file into it; grep -c mutex_lock, reads of 96 KiB"
+run = "usecase.sh uc4-cat-grep-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat-zstd-ext4-1m"
+group = "uc4"
+name = "GNU cat 9.12 FILE | zstd -1, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through which makes its pipe 512 KiB and splices the file into it; zstd -1 -T0 to /dev/null, reads of 128 KiB"
+run = "usecase.sh uc4-cat-zstd-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat-dd-ext4-1m"
+group = "uc4"
+name = "GNU cat 9.12 FILE | dd bs=1M, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through which makes its pipe 512 KiB and splices the file into it; dd to /dev/null, reads as big as the pipe"
+run = "usecase.sh uc4-cat-dd-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat97-wc-ext4-1m"
+group = "uc4"
+name = "GNU cat 9.7 FILE | wc -l, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through the cat of Debian 13, which copies with read() and write() of 256 KiB into a pipe of 64 KiB; reads of 64 KiB"
+run = "usecase.sh uc4-cat97-wc-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat97-zstd-ext4-1m"
+group = "uc4"
+name = "GNU cat 9.7 FILE | zstd -1, ext4, large folios"
+does = "the same into zstd -1 -T0, reads of 128 KiB"
+run = "usecase.sh uc4-cat97-zstd-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-syscat-wc-ext4-1m"
+group = "uc4"
+name = "the machine's cat FILE | wc -l, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through the distribution's own, on Ubuntu 26.04 the one of uutils, which makes its pipe 1 MiB and splices; reads of 64 KiB"
+run = "usecase.sh uc4-syscat-wc-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-syscat-grep-ext4-1m"
+group = "uc4"
+name = "the machine's cat FILE | grep -c, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through the distribution's own, on Ubuntu 26.04 the one of uutils, which makes its pipe 1 MiB and splices; grep -c mutex_lock, reads of 96 KiB"
+run = "usecase.sh uc4-syscat-grep-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-syscat-zstd-ext4-1m"
+group = "uc4"
+name = "the machine's cat FILE | zstd -1, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through the distribution's own, on Ubuntu 26.04 the one of uutils, which makes its pipe 1 MiB and splices; zstd -1 -T0 to /dev/null, reads of 128 KiB"
+run = "usecase.sh uc4-syscat-zstd-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-syscat-dd-ext4-1m"
+group = "uc4"
+name = "the machine's cat FILE | dd bs=1M, ext4, large folios"
+does = "4 GiB of text that was written 1 MiB at a time, through the distribution's own, on Ubuntu 26.04 the one of uutils, which makes its pipe 1 MiB and splices; dd to /dev/null, reads as big as the pipe"
+run = "usecase.sh uc4-syscat-dd-ext4-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat-wc-xfs-1m"
+group = "uc4"
+name = "GNU cat 9.12 FILE | wc -l, XFS, large folios"
+does = "the same text written 1 MiB at a time"
+run = "usecase.sh uc4-cat-wc-xfs-1m {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat-wc-ext4-4k"
+group = "uc4"
+name = "GNU cat 9.12 FILE | wc -l, ext4, single pages"
+does = "the same text written 4 KiB at a time"
+run = "usecase.sh uc4-cat-wc-ext4-4k {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-cat-wc-xfs-4k"
+group = "uc4"
+name = "GNU cat 9.12 FILE | wc -l, XFS, single pages"
+does = "the same text written 4 KiB at a time"
+run = "usecase.sh uc4-cat-wc-xfs-4k {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc4-grep-sort-uniq"
+group = "uc4"
+name = "grep -r | sort | uniq -c | sort -rn | head"
+does = "grep -h mutex_lock -r over the source of a kernel"
+run = "usecase.sh uc4-grep-sort-uniq {sources} {opt}"
+timeout = 600
+
+[[case]]
+id = "uc6-clone"
+group = "uc6"
+name = "git clone --no-local --bare"
+does = "a repository with 4000 commits of the kernel and a pack of 320 MB, through upload-pack and index-pack"
+run = "usecase.sh uc6-clone {sources} {opt}"
+timeout = 900
+
+[[case]]
+id = "uc6-fetch"
+group = "uc6"
+name = "git fetch through file://"
+does = "the same repository into an empty one"
+run = "usecase.sh uc6-fetch {sources} {opt}"
+timeout = 900
+
+[[case]]
+id = "uc9-nginx-4k"
+group = "uc9"
+name = "nginx, sendfile, files of 4 KiB"
+does = "wrk with 8 threads and 64 connections through loopback for 10 s, the time per request that was answered"
+run = "usecase.sh uc9-nginx-4k {sources} {opt}"
+timeout = 180
+
+[[case]]
+id = "uc9-nginx-64k"
+group = "uc9"
+name = "nginx, sendfile, files of 64 KiB"
+does = "wrk with 8 threads and 64 connections through loopback for 10 s, the time per request that was answered"
+run = "usecase.sh uc9-nginx-64k {sources} {opt}"
+timeout = 180
+
+[[case]]
+id = "uc9-nginx-1m"
+group = "uc9"
+name = "nginx, sendfile, files of 1 MiB"
+does = "wrk with 8 threads and 64 connections through loopback for 10 s, the time per request that was answered"
+run = "usecase.sh uc9-nginx-1m {sources} {opt}"
+timeout = 180
+
+[[case]]
+id = "uc9-nginx-100m"
+group = "uc9"
+name = "nginx, sendfile, files of 100 MiB"
+does = "wrk with 8 threads and 64 connections through loopback for 10 s, the time per request that was answered"
+run = "usecase.sh uc9-nginx-100m {sources} {opt}"
+timeout = 180
+
+[[case]]
+id = "uc9-nginx-log-4k"
+group = "uc9"
+name = "nginx with its access log in a pipe, files of 4 KiB"
+does = "the same with the access log on the standard output of nginx, which cat reads, as in a container"
+run = "usecase.sh uc9-nginx-log-4k {sources} {opt}"
+timeout = 180
+
+[[case]]
+id = "uc9-nginx-log-64k"
+group = "uc9"
+name = "nginx with its access log in a pipe, files of 64 KiB"
+does = "the same with the access log on the standard output of nginx, which cat reads, as in a container"
+run = "usecase.sh uc9-nginx-log-64k {sources} {opt}"
+timeout = 180
+
+[[case]]
+id = "uc9-cat-socket"
+group = "uc9"
+name = "cat FILE into a socket"
+does = "20 times GNU cat 9.12 of a file of 100 MB into the socket pair that Node gives a child as its output: cat splices through a pipe that only it touches"
+run = "usecase.sh uc9-cat-socket {sources} {opt}"
+timeout = 300

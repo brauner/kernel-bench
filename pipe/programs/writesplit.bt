@@ -1,0 +1,52 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * writesplit.bt: how long is a write() to a pipe, and how much of that is before it
+ * has the pipe locked for the first time? Before: what the write() prepares without
+ * the lock (the pages it allocates ahead) and its wait for the lock. After: the copy
+ * with the pipe locked and everything else, sleeping for space included.
+ *
+ *   @calls	the write() calls
+ *   @total	ns inside of them
+ *   @before	ns from the start of a call until anon_pipe_prefill_and_lock() returns
+ *		for the first time, which is with the pipe locked
+ *   @after	ns from there to the end of the call
+ *   @bytes	what they wrote
+ *
+ * Three probes per write(), none on the reader. On functions, as wakes.bt: our
+ * kernels have no BTF.
+ */
+kprobe:anon_pipe_write
+/comm != "bpftrace"/
+{
+	@t0[tid] = nsecs;
+}
+
+kretprobe:anon_pipe_prefill_and_lock
+/@t0[tid] != 0 && @t1[tid] == 0/
+{
+	@t1[tid] = nsecs;
+}
+
+kretprobe:anon_pipe_write
+/@t0[tid] != 0/
+{
+	$now = nsecs;
+	@calls = count();
+	@total = sum($now - @t0[tid]);
+	if (@t1[tid] != 0) {
+		@before = sum(@t1[tid] - @t0[tid]);
+		@after = sum($now - @t1[tid]);
+	}
+	if ((int64)retval > 0) {
+		@bytes = sum(retval);
+	}
+	delete(@t0[tid]);
+	delete(@t1[tid]);
+}
+
+END
+{
+	clear(@t0);
+	clear(@t1);
+}

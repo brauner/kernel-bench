@@ -1,0 +1,15 @@
+# What the kernel test robot runs for pipes and splice(): the cases of
+# the second table of the cover letter, the series against mainline,
+# 5 boots per kernel. lkp-tools.sh builds the programs.
+title = "pipe: don't sleep with the pipe locked, the kernel test robot's cases"
+boots = 5
+cases = ["group:lkp"]
+boot_timeout = 3600
+
+[[kernel]]
+label = "mainline"
+ref = "55b53566aca7ffffa2b0447ffc02e6b1dabca634"
+
+[[kernel]]
+label = "series"
+ref = "d2add2e3d72e8b0dff003d7cff470002d33a19c0"

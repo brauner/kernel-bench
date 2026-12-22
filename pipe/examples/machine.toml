@@ -1,0 +1,40 @@
+# A machine that is reached with ssh. Its kernels are built on it with
+# metal-build.sh and every boot is a kexec:
+#
+#   ./pipe-bench run sessions/cover.toml --host examples/machine.toml \
+#           --address USER@MACHINE
+#
+# This is how the machine with two EPYC 9965 of the cover letter was set
+# up. Change name, what, config and kernel_repo for another one.
+name = "2x EPYC 9965"
+what = "2x AMD EPYC 9965, 768 CPUs, bare metal. The kernels boot with kexec."
+# What metal-build.sh configured the kernels with. The tables print it.
+config = "Ubuntu 26.04's config, CONFIG_PREEMPT_LAZY=y"
+metal = true
+# The ssh command. The address of --address is put behind it.
+ssh = ["ssh"]
+# Where everything is on the machine.
+remote = "/opt/pipe-bench"
+# What sources.sh made, for the cases with a kernel build, tar and git.
+sources = "/opt/pipe-bench/sources"
+# What coreutils.sh and lkp-tools.sh built.
+opt = "/opt/pipe-bench/opt"
+# A repository of the kernel here, where pipe-bench runs. It needs the
+# commits and the trees that the session names.
+kernel_repo = "/srv/linux"
+# No boot starts while somebody else is logged in.
+shared = true
+# The cases only start once the machine was nearly idle for that long.
+settle_seconds = 10
+settle_per_mille = 5
+# How many seconds the machine may be away in a boot.
+boot_wait = 600
+# With metal-fallback.sh on the machine a kernel that dies ends in the
+# distribution's kernel again.
+append = "panic=60 softlockup_panic=1 nmi_watchdog=panic"
+
+# The names of the kernels on the machine, by commit or by tree: NAME of
+# metal-build.sh.
+[kernels]
+55b53566aca7ffffa2b0447ffc02e6b1dabca634 = "mainline"
+d2add2e3d72e8b0dff003d7cff470002d33a19c0 = "series"

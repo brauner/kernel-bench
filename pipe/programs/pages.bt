@@ -1,0 +1,113 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * pages.bt: who allocates the pages that go through a pipe, and who frees them? Only
+ * tasks that use a pipe count. TASK is what the task last did with a pipe: "read",
+ * "write" or "splice". WHERE is "write" inside of a write() to a pipe and "other"
+ * anywhere else.
+ *
+ *   @calls[TASK]		the calls
+ *   @bytes			what write() to a pipe, splice() into one from somewhere
+ *				else and vmsplice() added
+ *   @alloc[TASK, WHERE]	pages that a task allocated
+ *   @free[TASK, WHERE]		pages that a task freed
+ *   @unused[TASK]		pages that a task freed inside of the write() that it had
+ *				allocated them in: nothing was ever copied into them
+ *   @came[FROM, TO]		pages that a FROM task allocated inside of a write() and a
+ *				TO task freed
+ *
+ * On functions and not on the tracepoints of the allocator, as wakes.bt: our kernels
+ * have no BTF.
+ */
+kprobe:anon_pipe_read
+/comm != "bpftrace"/
+{
+	@role[tid] = "read";
+	@calls["read"] = count();
+}
+
+kprobe:anon_pipe_write
+/comm != "bpftrace"/
+{
+	@role[tid] = "write";
+	@calls["write"] = count();
+	@in[tid] = 1;
+	@seq[tid] = @seq[tid] + 1;
+}
+
+kretprobe:anon_pipe_write
+/comm != "bpftrace"/
+{
+	@in[tid] = 0;
+	if ((int64)retval > 0) {
+		@bytes = sum(retval);
+	}
+}
+
+kprobe:do_splice
+/comm != "bpftrace"/
+{
+	@role[tid] = "splice";
+	@calls["splice"] = count();
+}
+
+kretprobe:splice_file_to_pipe
+/(int64)retval > 0/
+{
+	@bytes = sum(retval);
+}
+
+kprobe:__x64_sys_vmsplice
+/comm != "bpftrace"/
+{
+	@role[tid] = "splice";
+	@calls["splice"] = count();
+}
+
+kretprobe:__x64_sys_vmsplice
+/(int64)retval > 0/
+{
+	@bytes = sum(retval);
+}
+
+kretprobe:alloc_pages_noprof
+/@role[tid] != "" && retval != 0/
+{
+	if (@in[tid]) {
+		@alloc[@role[tid], "write"] = count();
+		@by[retval] = tid;
+		@call[retval] = @seq[tid];
+		@from[retval] = @role[tid];
+	} else {
+		@alloc[@role[tid], "other"] = count();
+	}
+}
+
+kprobe:__free_frozen_pages
+/@role[tid] != ""/
+{
+	if (@in[tid]) {
+		@free[@role[tid], "write"] = count();
+	} else {
+		@free[@role[tid], "other"] = count();
+	}
+	if (@by[arg0] != 0) {
+		if (@by[arg0] == tid && @call[arg0] == @seq[tid] && @in[tid]) {
+			@unused[@role[tid]] = count();
+		}
+		@came[@from[arg0], @role[tid]] = count();
+		delete(@by[arg0]);
+		delete(@call[arg0]);
+		delete(@from[arg0]);
+	}
+}
+
+END
+{
+	clear(@role);
+	clear(@in);
+	clear(@seq);
+	clear(@by);
+	clear(@call);
+	clear(@from);
+}

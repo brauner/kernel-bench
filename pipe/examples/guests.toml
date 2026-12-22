@@ -1,0 +1,69 @@
+# A machine that runs the kernels as KVM guests. pipe-bench runs on it:
+#
+#   ./pipe-bench run SESSION.toml --host examples/guests.toml
+#
+# The session picks one of the guests below with guest = "NAME".
+#
+# This example is a machine with 2 sockets of 32 cores with 2 threads
+# each and one L3 cache per 8 cores. The CPUs 0-31 are the cores of the
+# first socket, 32-63 those of the second one, and 64-127 are their
+# second threads. The kernels are built on the first socket and the
+# guests run on the second one.
+name = "2 x 32 cores"
+# A repository of the kernel with the commits and the trees that the
+# session names.
+kernel_repo = "/srv/linux"
+# Where the kernels, the programs and the raw logs go.
+workdir = "/srv/pipe-bench"
+# What sources.sh made, for the cases with a kernel build, tar and git.
+sources = "/srv/pipe-bench/sources"
+# What coreutils.sh and lkp-tools.sh built.
+opt = "/srv/pipe-bench/opt"
+# The command line of the kernels. Every virtual CPU has a CPU of its
+# own so the guests don't need the paravirt spinlocks.
+append = "nopvspin"
+
+[build]
+cpus = "0-31,64-95"
+nodes = "0"
+
+# No boot starts before these CPUs were nearly idle for a while. If the
+# ones that the guest doesn't use were busier than during_per_mille
+# while it ran the boot is done again, at most "tries" times.
+[quiet]
+cpus = "32-63,96-127"
+before_seconds = 10
+before_per_mille = 5
+during_per_mille = 10
+wait_seconds = 3600
+tries = 3
+
+# Every virtual CPU is pinned to one of "cpus". "siblings" are their
+# second threads. They stay idle unless the guest has smt = true.
+[guest.l3]
+what = "all on one L3 cache"
+vcpus = 8
+l3_cores = 8
+cpus = "56-63"
+siblings = "120-127"
+nodes = "1"
+memory = "8G"
+
+[guest.socket]
+what = "4 L3 caches of 8 cores like the host, all of one socket"
+vcpus = 32
+l3_cores = 8
+cpus = "32-63"
+siblings = "96-127"
+nodes = "1"
+memory = "32G"
+
+[guest.threads]
+what = "4 L3 caches of 8 cores with 2 threads each like the host, all of one socket"
+vcpus = 64
+smt = true
+l3_cores = 8
+cpus = "32-63"
+siblings = "96-127"
+nodes = "1"
+memory = "32G"

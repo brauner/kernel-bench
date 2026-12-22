@@ -1,0 +1,11 @@
+stress-ng ColinIanKing/stress-ng 3cfa5475e40e592da8daa817a728d08afe1ad7a5
+netperf HewlettPackard/netperf afc51ff9764741da4ed6702651fba9d9c23f8557
+lmbench intel/lmbench 106eafd753226d10bfe5b542392bce44c06f3adb
+will-it-scale antonblanchard/will-it-scale 75f66e45697e6f5f49c33dd950c4e6b289198f8f
+unixbench kdlucas/byte-unixbench 357c27188a54d3963bc4372dc7bf5c545e89e0fd
+libhwloc-dev 2.13.0-2
+libhwloc15 2.13.0-2
+libtirpc-dev 1.3.7-0.1
+rt-tests 2.9-1ubuntu1
+netperf with MAXCPUS 4096 instead of 512
+built with gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, ldd (Ubuntu GLIBC 2.43-2ubuntu2.8) 2.43

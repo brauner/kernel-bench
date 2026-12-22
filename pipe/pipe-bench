@@ -1,0 +1,1302 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0
+"""pipe-bench - pipes and splice() of a kernel against mainline
+
+  pipe-bench run SESSION --host HOST	build the kernels of a session and run it
+  pipe-bench build SESSION --host HOST	only build them
+  pipe-bench table SESSION [--tsv]	the table of a session, from its raw logs
+  pipe-bench compare SESSION...		the kernels of sessions next to each other
+  pipe-bench against SESSION A B	kernel B against kernel A of the same session, not
+					against mainline: is a new version of a series
+					slower than the last one anywhere?
+  pipe-bench columns SESSION [--base B]	one column for each kernel: its speed against
+					mainline and against kernel B, the first one
+					after mainline if not given
+  pipe-bench values SESSION		the medians of all its kernels next to each other
+  pipe-bench slowpaths SESSION		its "slowpaths" cases: the table, next to it
+					the page faults of both kernels and how many
+					calls go on without the pipe lock, and why
+  pipe-bench also SESSION		what some cases say beside their time, e.g. who got
+					how much through a pipe
+  pipe-bench cost SESSION		its "cost" cases: the cycles and the sleeps next to
+					the time
+  pipe-bench profile SESSION		its "profile" cases by function
+  pipe-bench cases [SESSION]		the cases, with what each of them does
+
+SESSION and HOST are a session file and a host file. Everything that decides a
+number is in the code, in cases.toml and in these two files; the README says
+how to read a table.
+
+A value is a time (per call, per MiB) or something else that should be low
+(instructions per call, context switches per GB, how long the pipe is locked,
+how late a realtime task runs). A row of the table:
+
+  speed   how much faster than mainline the kernel is: median of mainline's
+          boots / median of the kernel's boots - 1, + is faster
+  [a .. b] the 95% interval of the speed: the boots of both kernels drawn
+          again 10000 times, see interval()
+  noise   mainline runs under two names in every session. The difference of
+          their medians is what this row moves by for no reason at all. With
+          "shifted" in the session the second one has its code somewhere else.
+  range   the fastest and the slowest boot, and cv, the standard deviation of
+          the boots as a share of their mean
+  verdict faster or slower only if the difference is bigger than the noise and
+          the boots don't overlap: every boot of the one kernel is faster than
+          every boot of the other. Everything else is level.
+  flags   2 levels: the boots of a kernel fall into two groups with a gap
+          between them (see two_levels()). The median then says which group
+          more of the boots are in. The table has such a row once more with
+          each level on its own, see by_level().
+"""
+import argparse
+import calendar
+import collections
+import json
+import math
+import os
+import random
+import re
+import statistics
+import subprocess
+import sys
+import time
+import tomllib
+import zlib
+
+import driver
+
+TOP = os.path.dirname(os.path.realpath(__file__))
+MAINLINE, AGAIN = 'mainline', 'mainline again'
+
+# Units that aren't the time of an operation. Lower is better here as well.
+COUNTS = {'insns_per_op': 'instructions', 'switches_per_GB': 'switches per GB', 'ns_held': 'ns locked', 'ns_late': 'ns late',
+          'sleeps_per_MiB': 'sleeps per MiB', 'cycles_per_MiB': 'cycles per MiB',
+          'pages_per_MiB': 'pages per MiB', 'us_in_write_per_MiB': 'us in write() per MiB'}
+
+# Two groups of boots: a split with at least LEVEL_BOOTS boots on each side
+# whose gap is more than LEVEL_GAP of the median and more than LEVEL_WIDER
+# times the range of either group.
+LEVEL_BOOTS = 2
+LEVEL_GAP = 0.02
+LEVEL_WIDER = 2.0
+
+
+# --- the case list -------------------------------------------------------------
+def load_cases(counts=None):
+    """Every case by id, in the order of cases.toml, the families written out
+    for each number of tasks (COUNTS, or what cases.toml says)."""
+    with open(os.path.join(TOP, 'cases.toml'), 'rb') as f:
+        d = tomllib.load(f)
+    groups = d['group']
+    cases = []
+    for c in d['case']:
+        cases.append(dict(c, title=groups[c['group']]['title']))
+    for m in d['many']:
+        # A session for a machine of another size says its own numbers of tasks.
+        for n in [n for n in counts if n > 1 or 1 in m['counts']] if counts else m['counts']:
+            c = dict(m, n=n)
+            c.pop('counts')
+            c['id'] = '%s-%d' % (m['id'], n)
+            for key in ('name', 'run'):
+                c[key] = m[key].replace('{n}', str(n))
+            if n == 1:
+                c['name'] = re.sub(r'\b1 (process|thread)(?:e?s)\b', r'1 \1', c['name'])
+                c['name'] = re.sub(r'\b1 reader (process|thread)(?:e?s)\b', r'1 reader \1', c['name'])
+            c['title'] = groups[m['group']]['title']
+            cases.append(c)
+    by_id = {}
+    for c in cases:
+        if c['id'] in by_id:
+            sys.exit('cases.toml: %s twice' % c['id'])
+        by_id[c['id']] = c
+    return by_id
+
+
+def pick_cases(wanted, cases):
+    """The cases a session names: ids, "group:NAME", and "-ID" or "-group:NAME"
+    for what is taken out again."""
+    out = []
+    for w in wanted:
+        drop = w.startswith('-')
+        w = w.lstrip('-')
+        if w.startswith('group:'):
+            ids = [i for i, c in cases.items() if c['group'] == w[6:]]
+        elif w in cases:
+            ids = [w]
+        else:
+            ids = [i for i, c in cases.items() if i.rsplit('-', 1)[0] == w and 'n' in c]
+        if not ids:
+            sys.exit('no case %s' % w)
+        if drop:
+            out = [i for i in out if i not in ids]
+        else:
+            out += [i for i in ids if i not in out]
+    return out
+
+
+# --- sessions and their raw logs -----------------------------------------------
+def load_session(path):
+    with open(path, 'rb') as f:
+        s = tomllib.load(f)
+    s['path'] = os.path.relpath(os.path.realpath(path), TOP)
+    s['name'] = os.path.splitext(os.path.basename(path))[0]
+    s['raw'] = os.path.join(TOP, s.get('raw', os.path.join('raw', s['name'])))
+    return s
+
+
+def complete_session(s):
+    """What the table needs and the driver wrote next to the logs."""
+    if 'logs' in s:
+        return s
+    s['logs'] = '{kernel}-{boot}.log'
+    what = {}
+    try:
+        with open(os.path.join(s['raw'], 'what.txt')) as f:
+            what = dict(l.rstrip('\n').split('\t', 1) for l in f if '\t' in l)
+        with open(os.path.join(s['raw'], 'guest.txt')) as f:
+            s['guest'] = f.read().strip()
+    except OSError:
+        sys.exit('no raw logs in %s' % s['raw'])
+    kernels = []
+    for k in s['kernel']:
+        kernels.append(dict(k, log=driver.slug(k['label']), what=what.get(k['label'], k['ref'])))
+        if k['label'] == MAINLINE:
+            again = dict(k, label=AGAIN, log=driver.slug(AGAIN), what='the same kernel')
+            if s.get('shifted'):
+                # Not the same image: mainline with its code somewhere else.
+                again.update(ref=s['shifted'], what='%s, mainline with its code moved: %s' % (
+                    what.get(AGAIN, s['shifted'][:12]), s.get('shift', 'see the session file')))
+            kernels.append(again)
+    s['kernel'] = kernels
+    return s
+
+
+def to_time(unit, value):
+    """The older logs have rates: ops_s, writes_s, MB_s (they meant MiB/s)."""
+    if unit in ('ns_per_op', 'ns_call', 'ns'):
+        return 'ns', value
+    if unit == 'us_per_MiB':
+        return 'us/MiB', value
+    if unit == 's_per_run':
+        return 's', value
+    if unit == 'us_per_request':
+        return 'us/request', value
+    if unit in COUNTS:
+        return COUNTS[unit], value
+    if value <= 0:
+        return None, None
+    if unit in ('ops_s', 'writes_s'):
+        return 'ns', 1e9 / value
+    if unit == 'MB_s':
+        return 'us/MiB', 1e6 / value
+    return None, None
+
+
+def read_log(path, names):
+    """(values, done, text address) of one boot: {case id: (unit, time)}. New
+    logs have "CASE id unit value" lines, the older ones "BENCH name unit
+    value" with the name a case had there (legacy in the session file)."""
+    values, done, text = {}, False, None
+    with open(path, errors='replace') as f:
+        for line in f:
+            t = line.split()
+            if not t:
+                continue
+            if t[0] == 'CASE' and len(t) == 4 and t[1] in names.values():
+                cid, unit, v = t[1], t[2], t[3]
+            elif t[0] == 'BENCH' and len(t) == 4 and t[1] in names:
+                cid, unit, v = names[t[1]], t[2], t[3]
+            else:
+                if t[0] == 'KSYM' and len(t) > 1 and t[1].startswith('_text='):
+                    text = int(t[1][6:], 16)
+                elif t[0] == 'DONE':
+                    done = True
+                continue
+            try:
+                unit, v = to_time(unit, float(v))
+            except ValueError:
+                continue
+            if v is not None and cid not in values:
+                values[cid] = (unit, v)
+    return values, done, text
+
+
+def load_logs(s, cases):
+    """{kernel label: {boot: {case id: (unit, time)}}}. A boot whose log doesn't
+    end in DONE is left out."""
+    names = {i: i for i in cases}
+    for cid, old in s.get('legacy', {}).items():
+        if '{n}' in old:
+            for i, c in cases.items():
+                if c.get('n') and i == '%s-%d' % (cid, c['n']):
+                    names[old.replace('{n}', str(c['n']))] = i
+        else:
+            names[old] = cid
+    data, dropped = {}, []
+    for k in s['kernel']:
+        pattern = os.path.join(s['raw'], s['logs'].replace('{kernel}', k['log']).replace('{boot}', '*'))
+        d, base = os.path.split(pattern)
+        rx = re.compile('^' + re.escape(base).replace(re.escape('*'), r'(\d+)') + '$')
+        boots = {}
+        for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            m = rx.match(name)
+            if not m:
+                continue
+            values, done, text = read_log(os.path.join(d, name), names)
+            if done:
+                boots[int(m.group(1))] = values
+            else:
+                dropped.append(name)
+        data[k['label']] = boots
+    return data, dropped
+
+
+# --- what a row says --------------------------------------------------------------
+def split(values):
+    """Where these boots fall into two groups: the value in the middle of the gap, or
+    None if they are one group."""
+    v = sorted(values)
+    if len(v) < 2 * LEVEL_BOOTS:
+        return None
+    med = statistics.median(v)
+    for i in range(LEVEL_BOOTS, len(v) - LEVEL_BOOTS + 1):
+        gap = v[i] - v[i - 1]
+        widest = max(v[i - 1] - v[0], v[-1] - v[i])
+        if gap > LEVEL_GAP * med and gap > LEVEL_WIDER * widest:
+            return (v[i] + v[i - 1]) / 2
+    return None
+
+
+def two_levels(values):
+    """Do these boots fall into two groups?"""
+    return split(values) is not None
+
+
+# How often the boots are drawn again for the interval of a speed.
+DRAWS = 10000
+_intervals = {}
+
+
+def interval(old, new, key):
+    """The 95% interval of the speed of @new against @old, by drawing the boots
+    again: DRAWS times as many boots of each as there are, with replacement, and
+    each time the speed of the two medians. The 2.5% smallest and biggest are left
+    out. @key seeds the draws, so a table is the same every time it is made. With
+    few boots the interval is coarse: a median of five boots drawn again is one of
+    those five values."""
+    k = (key, tuple(old), tuple(new))
+    if k in _intervals:
+        return _intervals[k]
+    rnd = random.Random(zlib.crc32(key.encode()))
+    n, m = len(old), len(new)
+
+    def medians(v, n):
+        h, odd = n // 2, n % 2
+        for _ in range(DRAWS):
+            d = sorted(rnd.choices(v, k=n))
+            yield d[h] if odd else (d[h - 1] + d[h]) / 2
+    speeds = sorted(a / b - 1 for a, b in zip(medians(old, n), medians(new, m)))
+    _intervals[k] = speeds[int(DRAWS * 0.025)], speeds[int(DRAWS * 0.975) - 1]
+    return _intervals[k]
+
+
+def ci(r):
+    """The interval of a row as the tables print it, in percent like its speed."""
+    lo, hi = r['interval']
+    return '[%+.1f .. %+.1f]' % (lo * 100, hi * 100)
+
+
+def by_level(cid, one, two, new, old=None):
+    """A row whose boots fall into two groups, each group on its own. A kernel's
+    boots are sorted by its own gap if it has one and by the other kernel's if it
+    doesn't. @one and @two are the boots of the two mainlines, @new those of the
+    kernel, @old those of the kernel it is compared with if that isn't mainline.
+    For "fast" and "slow": the boots of both that are at the level, the speed, its
+    interval and the verdict by the rules of the table, with the noise that
+    mainline has at that level."""
+    ref = old if old is not None else one + two
+    at_ref, at_new = split(ref), split(new)
+    if at_ref is None and at_new is None:
+        return None
+    out = {'split': (at_ref, at_new), 'levels': []}
+    for name, pick in (('fast', lambda v, at: [x for x in v if x < at]), ('slow', lambda v, at: [x for x in v if x >= at])):
+        a = pick(ref, at_ref if at_ref is not None else at_new)
+        b = pick(new, at_new if at_new is not None else at_ref)
+        at_main = split(one + two)
+        if at_main is None:
+            at_main = at_ref if at_ref is not None else at_new
+        m1, m2 = pick(one, at_main), pick(two, at_main)
+        level = {'name': name, 'ref': a, 'new': b, 'speed': None, 'verdict': None,
+                 'noise': abs(statistics.median(m1) / statistics.median(m2) - 1) if m1 and m2 else float('nan')}
+        if a and b:
+            level['speed'] = statistics.median(a) / statistics.median(b) - 1
+            level['interval'] = interval(a, b, '%s %s %d %d' % (cid, name, len(a), len(b)))
+            apart = min(b) > max(a) or max(b) < min(a)
+            # Two boots on each side at least, one boot is no level to compare.
+            enough = len(a) >= LEVEL_BOOTS and len(b) >= LEVEL_BOOTS
+            beyond = abs(level['speed']) > level['noise']
+            level['verdict'] = ('faster' if level['speed'] > 0 else 'SLOWER') if enough and apart and beyond else 'level' if enough else 'too few boots'
+        out['levels'].append(level)
+    return out
+
+
+def level_lines(name, kernel, base, lv, unit=''):
+    """by_level() as lines of text for a table."""
+    def side(v):
+        if not v:
+            return 'no boot'
+        return '%d boot%s at %s%s%s' % (len(v), '' if len(v) == 1 else 's', num(statistics.median(v)), unit,
+                                        ' [%s .. %s]' % (num(min(v)), num(max(v))) if len(v) > 1 else '')
+    lines = []
+    for l in lv['levels']:
+        s = '    %s, %s level: %s %s, %s %s' % (name, l['name'], base, side(l['ref']), kernel, side(l['new']))
+        if l['speed'] is not None:
+            s += ': %s %s, noise %s, %s' % (pct(l['speed'], True), '[%+.1f .. %+.1f]' % tuple(x * 100 for x in l['interval']), pct(l['noise']), l['verdict'])
+        lines.append(s)
+    missing = ['%s has no boot at the %s level' % (who, l['name']) for l in lv['levels'] for who, v in ((base, l['ref']), (kernel, l['new'])) if not v]
+    if missing:
+        lines.append('    %s: %s, so the speed of the row compares boots of one level with boots of the other' % (name, ' and '.join(missing)))
+    return lines
+
+
+def cv(v):
+    return statistics.stdev(v) / statistics.fmean(v) if len(v) > 1 else 0.0
+
+
+def row(cid, data, kernel):
+    """Everything the table prints about one case of one kernel."""
+    def boots(label):
+        return [b[cid][1] for _, b in sorted(data.get(label, {}).items()) if cid in b]
+
+    one, two, k = boots(MAINLINE), boots(AGAIN), boots(kernel)
+    main = one + two
+    if not main or not k:
+        return None
+    unit = next(b[cid][0] for b in list(data[MAINLINE].values()) + list(data.get(AGAIN, {}).values()) if cid in b)
+    r = {'id': cid, 'unit': unit, 'main': main, 'kernel': k}
+    r['median_main'], r['median'] = statistics.median(main), statistics.median(k)
+    r['speed'] = r['median_main'] / r['median'] - 1
+    r['noise'] = abs(statistics.median(one) / statistics.median(two) - 1) if one and two else float('nan')
+    r['cv_main'], r['cv'] = cv(main), cv(k)
+    # Not a number never compares as bigger: without an A/A every row is level.
+    beyond = abs(r['speed']) > r['noise']
+    count = unit in COUNTS.values()
+    if beyond and r['speed'] > 0 and max(k) < min(main):
+        r['verdict'] = 'less' if count else 'faster'
+    elif beyond and r['speed'] < 0 and min(k) > max(main):
+        r['verdict'] = 'MORE' if count else 'SLOWER'
+    else:
+        r['verdict'] = 'level'
+    r['flags'] = [f for f, on in (('2 levels: mainline', two_levels(main)), ('2 levels', two_levels(k))) if on]
+    r['interval'] = interval(main, k, '%s %s' % (cid, kernel))
+    r['levels'] = by_level(cid, one, two, k) if r['flags'] else None
+    return r
+
+
+def noise_is(s):
+    """What the noise of a row compares, for the legends."""
+    if s.get('shifted'):
+        return 'mainline against mainline with its code moved, see "mainline again" above'
+    return 'mainline against mainline'
+
+
+INTERVAL = ('[a .. b] behind a speed: its 95%% interval. The boots of both kernels are drawn again %d times, with replacement, '
+            'and 95%% of the speeds that come out are in it.' % DRAWS)
+LEVELS = ('Rows whose boots fall into two groups, each level on its own. The boots of a kernel are sorted by its own gap, or by the '
+          "other kernel's if it has none. The verdict is the table's, with mainline's noise at that level, and needs %d boots on "
+          'each side.' % LEVEL_BOOTS)
+
+
+# --- printing --------------------------------------------------------------------
+def num(v):
+    if v >= 100000:
+        return '%.0fk' % (v / 1000)
+    if v >= 1000:
+        return '%.0f' % v
+    if v >= 100:
+        return '%.0f' % v
+    return '%.1f' % v if v >= 10 else '%.2f' % v
+
+
+def pct(x, sign=False):
+    if math.isnan(x):
+        return '-'
+    return ('%+.1f%%' if sign else '%.1f%%') % (x * 100)
+
+
+def tool_version():
+    """The commit that this table comes from, and whether the files are that commit."""
+    try:
+        head = subprocess.run(('git', '-C', TOP, 'rev-parse', '--short=12', 'HEAD'), capture_output=True, text=True, check=True).stdout.strip()
+        dirty = subprocess.run(('git', '-C', TOP, 'status', '--porcelain', '--untracked-files=no'), capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        try:
+            with open(os.path.join(TOP, 'COMMIT')) as f:
+                return f.read().strip()
+        except OSError:
+            return 'unknown'
+    return head + (' with changes that are not committed' if dirty else '')
+
+
+def cmd_table(args):
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    ids = pick_cases(s['cases'], cases)
+    data, dropped = load_logs(s, cases)
+    labels = [k['label'] for k in s['kernel']]
+    kernels = [l for l in labels if l not in (MAINLINE, AGAIN)]
+    version = tool_version()
+    for kernel in kernels:
+        rows = []
+        for cid in ids:
+            r = row(cid, data, kernel)
+            if r:
+                rows.append(r)
+        only = [c for c in ids if c not in {r['id'] for r in rows}]
+        if args.tsv:
+            for r in rows:
+                print('\t'.join([s['path'], version, r['id'], cases[r['id']]['name'], kernel, r['unit'],
+                                 '%.6g' % r['median_main'], '%.6g' % r['median'], '%.5f' % r['speed'], '%.5f' % r['noise'],
+                                 ' '.join('%.6g' % v for v in sorted(r['main'])), ' '.join('%.6g' % v for v in sorted(r['kernel'])),
+                                 r['verdict'], '; '.join(r['flags']), '%.5f' % r['interval'][0], '%.5f' % r['interval'][1]]))
+            continue
+        print('%s: %s against mainline' % (s['title'], kernel))
+        print(s['guest'])
+        for k in s['kernel']:
+            n = len(data[k['label']])
+            print('%s: %s, %d boot%s' % (k['label'], k['what'], n, '' if n == 1 else 's'))
+        if dropped:
+            print('Logs without an end, left out: %s' % ' '.join(dropped))
+        for line in machine_lines(s):
+            print(line)
+        print('speed: + is faster than mainline. noise: %s. [fastest .. slowest boot] and the cv of the boots.' % noise_is(s))
+        print(INTERVAL)
+        print('Times in ns per operation, us per MiB or seconds where it says so. ./pipe-bench cases says what each case does.')
+        if any(r['unit'] in COUNTS.values() for r in rows):
+            print('Instructions, context switches, how long the pipe is locked and how late a task runs: + is less of it.')
+        print()
+        w = max(len(cases[r['id']]['name']) for r in rows) if rows else 10
+        cell = '%-34s'
+        print(('%-' + str(w) + 's  %8s %-17s %6s  ' + cell + ' ' + cell + ' %s') % ('', 'speed', '95% interval', 'noise', 'mainline', kernel, 'verdict'))
+        order = [r for r in rows if r['verdict'] == 'SLOWER']
+        order.sort(key=lambda r: r['speed'])
+        group = None
+        for part, rs in (('Slower than mainline', order), (None, [r for r in rows if r['verdict'] != 'SLOWER'])):
+            for r in rs:
+                c = cases[r['id']]
+                title = part or c['title']
+                if title != group:
+                    print('%s' % title)
+                    group = title
+                u = {'us/MiB': ' us/MiB', 's': ' s', 'instructions': ' insns', 'switches per GB': '/GB', 'ns locked': ' ns', 'ns late': ' ns'}.get(r['unit'], '')
+
+                def boots(med, v, c_):
+                    return '%s%s [%s .. %s] %s' % (num(med), u, num(min(v)), num(max(v)), pct(c_))
+                print(('%-' + str(w) + 's  %8s %-17s %6s  ' + cell + ' ' + cell + ' %s') % (
+                    c['name'], pct(r['speed'], True), ci(r), pct(r['noise']), boots(r['median_main'], r['main'], r['cv_main']),
+                    boots(r['median'], r['kernel'], r['cv']), r['verdict'] + (' (%s)' % ', '.join(r['flags']) if r['flags'] else '')))
+                if r['levels']:
+                    print('\n'.join(level_lines(c['name'], kernel, MAINLINE, r['levels'], u)))
+        times = [r for r in rows if r['unit'] not in COUNTS.values()]
+        n = {v: sum(1 for r in times if r['verdict'] == v) for v in ('faster', 'level', 'SLOWER')}
+        print()
+        print('%d cases: %d faster, %d level, %d slower.%s%s' % (len(times), n['faster'], n['level'], n['SLOWER'],
+                                                               ' And %d counts.' % (len(rows) - len(times)) if len(rows) > len(times) else '',
+                                                               ' Without values: %s.' % ', '.join(only) if only else ''))
+        print('pipe-bench table %s, pipe-bench %s' % (s['path'], version))
+        print()
+
+
+def cmd_compare(args):
+    """The speed of several kernels against the mainline of their own session,
+    next to each other. Only the cases that all sessions have."""
+    cols, rows, names, legend = [], {}, {}, []
+    for path in args.session:
+        s = complete_session(load_session(path))
+        cases = load_cases(s.get('counts'))
+        data, _ = load_logs(s, cases)
+        try:
+            with open(os.path.join(s['raw'], 'host.toml'), 'rb') as f:
+                host = tomllib.load(f)['name']
+        except OSError:
+            host = os.path.basename(path)
+        for k in s['kernel']:
+            if k['label'] in (MAINLINE, AGAIN) or args.kernels and k['label'] not in args.kernels.split(';'):
+                continue
+            cols.append((host, k['label'], s['path']))
+            legend.append('%s, %s: %s' % (host, k['label'], k['what']))
+            for cid in pick_cases(s['cases'], cases):
+                r = row(cid, data, k['label'])
+                if r:
+                    rows.setdefault(cid, {})[len(cols) - 1] = r
+                    names[cid] = (cases[cid]['title'], cases[cid]['name'])
+    ids = [c for c in rows if len(rows[c]) == len(cols)]
+    if args.slower:
+        ids = [c for c in ids if any(r['verdict'] == 'SLOWER' for r in rows[c].values())]
+    if args.cases:
+        ids = [c for c in ids if c in args.cases.split(',')]
+    w = max([len(names[c][1]) for c in ids] + [20])
+    print('\n'.join(dict.fromkeys(legend)) + '\n')
+    wide = [max(len(h), len(l), 14) + 2 for h, l, _ in cols]
+    for what in (0, 1):
+        if what or len({h for h, _, _ in cols}) > 1:
+            print((' ' * w + ''.join('%*s' % (wide[i], c[what]) for i, c in enumerate(cols))).rstrip())
+    group = None
+    for c in ids:
+        if names[c][0] != group:
+            group = names[c][0]
+            print(group)
+        print('%-*s%s' % (w, names[c][1], ''.join('%*s' % (wide[i], '%s %-6s' % (pct(rows[c][i]['speed'], True), rows[c][i]['verdict'])) for i in range(len(cols)))))
+    print()
+    print('speed against mainline in the same session, + is faster; faster/SLOWER: more than the noise and no boot overlaps')
+    print('pipe-bench compare %s%s, pipe-bench %s' % (' '.join(dict.fromkeys(p for _, _, p in cols)), ''.join(
+        " --%s '%s'" % (o, getattr(args, o)) if o != 'slower' else ' --slower' for o in ('slower', 'cases', 'kernels') if getattr(args, o)), tool_version()))
+
+
+def against(cid, data, label, kernel):
+    """What cmd_against prints about one case: @kernel against the kernel @label."""
+    r = row(cid, data, kernel)
+    old = [b[cid][1] for b in data[label].values() if cid in b]
+    if not r or not old:
+        return None
+    new, med = r['kernel'], statistics.median(old)
+    speed = med / r['median'] - 1
+    apart = min(new) > max(old) or max(new) < min(old)
+    beyond = abs(speed) > r['noise'] and apart
+    one, two = ([b[cid][1] for _, b in sorted(data.get(l, {}).items()) if cid in b] for l in (MAINLINE, AGAIN))
+    return {'id': cid, 'unit': r['unit'], 'speed': speed, 'noise': r['noise'], 'old': old, 'new': new, 'med_old': med, 'med_new': r['median'],
+            'main_old': r['median_main'] / med - 1, 'main_new': r['speed'], 'verdict': 'level' if not beyond else 'faster' if speed > 0 else 'SLOWER',
+            'interval': interval(old, new, '%s %s %s' % (cid, label, kernel)),
+            'levels': by_level(cid, one, two, new, old) if two_levels(old) or two_levels(new) else None}
+
+
+def cmd_columns(args):
+    """All kernels of a session next to each other, for changes that are measured
+    one by one: against mainline, and against the kernel that they are built on."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    data, dropped = load_logs(s, cases)
+    labels = [k['label'] for k in s['kernel'] if k['label'] not in (MAINLINE, AGAIN) and data.get(k['label'])]
+    base = args.base or labels[0]
+    if base not in labels:
+        sys.exit('no kernel %s in this session, it has %s' % (base, ', '.join(labels)))
+    ids = [c for c in pick_cases(s['cases'], cases) if any(row(c, data, l) for l in labels)]
+    print(s['title'])
+    print(s['guest'])
+    for k in s['kernel']:
+        n = len(data.get(k['label'], {}))
+        print('%s: %s, %d boot%s' % (k['label'], k['what'], n, '' if n == 1 else 's'))
+    for line in machine_lines(s) + (['Logs without an end, left out: %s' % ' '.join(dropped)] if dropped else []):
+        print(line)
+    print('+ is faster. ! beyond the noise of the row, which is %s, and no boots overlap.' % noise_is(s))
+    print(INTERVAL)
+    w = max(len(cases[c]['name']) for c in ids)
+    for against_, columns in ((MAINLINE, labels), (base, [l for l in labels if l != base])):
+        if not columns:
+            continue
+        cw = max(25, max(len(l) for l in columns) + 2)
+        leveled = []
+        print()
+        print(('%-' + str(w) + 's %12s %6s ' % ('' if against_ == MAINLINE else base, 'noise') + ' '.join('%' + str(cw) + 's' for _ in columns)) % (('against ' + against_, ) + tuple(columns)))
+        group = None
+        count = {l: [0, 0, 0] for l in columns}
+        for cid in ids:
+            c = cases[cid]
+            cells, first = [], None
+            for l in columns:
+                r = row(cid, data, l) if against_ == MAINLINE else against(cid, data, base, l)
+                first = first or r
+                if not r:
+                    cells.append('-')
+                    continue
+                bad, good = r['verdict'] in ('SLOWER', 'MORE'), r['verdict'] in ('faster', 'less')
+                count[l][0 if good else 2 if bad else 1] += 1
+                cells.append('%s %s%s' % (pct(r['speed'], True), ci(r), '!' if bad or good else ' '))
+                if r['levels']:
+                    leveled += level_lines(c['name'], l, against_, r['levels'], {'us/MiB': ' us/MiB', 's': ' s'}.get(r['unit'], ''))
+            if not first:
+                continue
+            if c['title'] != group:
+                group = c['title']
+                print(group)
+            u = {'us/MiB': ' us/MiB', 's': ' s'}.get(first['unit'], '')
+            print(('%-' + str(w) + 's %12s %6s ' + ' '.join('%' + str(cw) + 's' for _ in columns)) % (
+                ('  ' + c['name'], num(first['median_main'] if against_ == MAINLINE else first['med_old']) + u, pct(first['noise'])) + tuple(cells)))
+        for i, what in enumerate(('faster', 'level', 'slower')):
+            print(('%-' + str(w) + 's %12s %6s ' + ' '.join('%' + str(cw) + 's' for _ in columns)) % ((what, '', '') + tuple('%d ' % count[l][i] for l in columns)))
+        if leveled:
+            print()
+            print(LEVELS)
+            print('\n'.join(leveled))
+    print()
+    print('pipe-bench columns %s --base %s, pipe-bench %s' % (s['path'], base, tool_version()))
+
+
+def cmd_against(args):
+    """One kernel of a session against another one with the rules of the table:
+    slower or faster only beyond the noise of the row and if no boot of the one
+    overlaps with a boot of the other."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    data, dropped = load_logs(s, cases)
+    for label in (args.old, args.new):
+        if label not in data:
+            sys.exit('no kernel %s in this session, it has %s' % (label, ', '.join(data)))
+    rows = []
+    for cid in pick_cases(s['cases'], cases):
+        r = against(cid, data, args.old, args.new)
+        if r:
+            rows.append(r)
+    print('%s: %s against %s' % (s['title'], args.new, args.old))
+    print(s['guest'])
+    for k in s['kernel']:
+        print('%s: %s, %d boots' % (k['label'], k['what'], len(data[k['label']])))
+    print('speed: of %s against %s, + is faster. noise: %s. SLOWER and faster: beyond the noise of the row and no boots overlap.' % (args.new, args.old, noise_is(s)))
+    print()
+    w = max(len(cases[r['id']]['name']) for r in rows)
+    cell = '%-34s'
+    print(('%-' + str(w) + 's  %8s %6s  ' + cell + ' ' + cell + ' %9s %9s') % ('', 'speed', 'noise', args.old, args.new, 'mainline', 'mainline'))
+    print(('%-' + str(w) + 's  %8s %6s  ' + cell + ' ' + cell + ' %9s %9s') % ('', '', '', '', '', '-> ' + args.old[:6], '-> ' + args.new[:6]))
+
+    def show(r):
+        u = {'us/MiB': ' us/MiB', 's': ' s'}.get(r['unit'], '')
+
+        def boots(med, v):
+            return '%s%s [%s .. %s] %s' % (num(med), u, num(min(v)), num(max(v)), pct(cv(v)))
+        print(('%-' + str(w) + 's  %8s %6s  ' + cell + ' ' + cell + ' %9s %9s') % (
+            cases[r['id']]['name'], pct(r['speed'], True), pct(r['noise']), boots(r['med_old'], r['old']), boots(r['med_new'], r['new']), pct(r['main_old'], True), pct(r['main_new'], True)))
+    for verdict in ('SLOWER', 'faster') + (('level', ) if args.all else ()):
+        rs = sorted((r for r in rows if r['verdict'] == verdict), key=lambda r: r['speed'] if verdict != 'faster' else -r['speed'])
+        print('%s than %s: %d' % ({'SLOWER': 'Slower', 'faster': 'Faster'}[verdict], args.old, len(rs)) if verdict != 'level' else 'Level: %d' % len(rs))
+        for r in rs:
+            show(r)
+    # What chance alone does: the same question about mainline and mainline.
+    chance = {'SLOWER': 0, 'faster': 0}
+    for r in rows:
+        a, b = ([v[r['id']][1] for v in data.get(l, {}).values() if r['id'] in v] for l in (MAINLINE, AGAIN))
+        if a and b and (min(b) > max(a) or max(b) < min(a)):
+            chance['SLOWER' if statistics.median(b) > statistics.median(a) else 'faster'] += 1
+    n = {v: sum(1 for r in rows if r['verdict'] == v) for v in ('faster', 'level', 'SLOWER')}
+    print()
+    print('%d cases: %d faster, %d level, %d slower than %s. Median of all: %s.' % (len(rows), n['faster'], n['level'], n['SLOWER'], args.old, pct(statistics.median(r['speed'] for r in rows), True)))
+    print('For comparison, boots of mainline and mainline again that do not overlap: %d cases one way, %d the other.' % (chance['faster'], chance['SLOWER']))
+    print("pipe-bench against %s '%s' '%s', pipe-bench %s" % (s['path'], args.old, args.new, tool_version()))
+
+
+def cmd_values(args):
+    """The medians of all kernels of a session next to each other, to see what
+    one commit does against the one before it."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    data, _ = load_logs(s, cases)
+    ids = pick_cases(args.cases.split(',') if args.cases else s['cases'], cases)
+    print(s['title'])
+    print(s['guest'])
+    for k in s['kernel']:
+        print('%s: %s, %d boots' % (k['label'], k['what'], len(data[k['label']])))
+    print()
+    labels = [k['label'] for k in s['kernel']]
+    wide = [max(len(l), 10) + 2 for l in labels]
+    w = max(len(cases[c]['name']) for c in ids) + 2
+    print('%-*s%-18s%s' % (w, '', 'median of the boots', ''.join('%*s' % (wide[i], l) for i, l in enumerate(labels))))
+    for c in ids:
+        v = [[b[c] for b in data[l].values() if c in b] for l in labels]
+        unit = next((x[0][0] for x in v if x), None)
+        if unit:
+            print('%-*s%-18s%s' % (w, cases[c]['name'], unit, ''.join(
+                '%*s' % (wide[i], '%.1f' % statistics.median(t for _, t in x) if x else '-') for i, x in enumerate(v))))
+    print()
+    print('pipe-bench values %s%s, pipe-bench %s' % (s['path'], ' --cases ' + args.cases if args.cases else '', tool_version()))
+
+
+# --- calls that go on without the pipe lock ---------------------------------------
+WHY = (('fault', 'page fault'), ('page', 'no page without sleeping'), ('confirm', 'not read from the disk yet'), ('big', 'more than 64 KiB'), ('hint', 'the last one needed it'))
+CALLS = (('read', 'read()'), ('write', 'write()'), ('splice', 'splice()'), ('vmsplice', 'vmsplice()'), ('tee', 'tee()'))
+
+
+def kernel_logs(s, kernel):
+    """The logs of all boots of this kernel."""
+    d, base = os.path.split(os.path.join(s['raw'], s['logs'].replace('{kernel}', kernel['log'])))
+    rx = re.compile('^' + re.escape(base).replace(re.escape('{boot}'), r'(\d+)') + '$')
+    for name in sorted(os.listdir(d)):
+        if rx.match(name):
+            with open(os.path.join(d, name), errors='replace') as f:
+                yield f
+
+
+def load_slowpaths(s, kernel):
+    """{case id: {map of slowpaths.bt: {(key, ...): count}}} from the SLOW lines
+    of the logs, the median of the boots."""
+    boots = {}
+    for f in kernel_logs(s, kernel):
+        boot = {}
+        for line in f:
+            t = line.split(' ', 2)
+            if t[0] == 'SLOW' and len(t) == 3:
+                for name, v in json.loads(t[2]).items():
+                    boot.setdefault(t[1], {})[name[1:]] = {tuple(key.split(',')): n for key, n in v.items()}
+            # Older logs: it worked but the program did not use a pipe.
+            elif t[0] == 'SLOWFAIL' and len(t) == 3 and t[2].startswith('slowpaths.sh: no counts, rc 0:'):
+                boot.setdefault(t[1], {})
+        for cid, maps in boot.items():
+            boots.setdefault(cid, []).append(maps)
+    out = {}
+    for cid, b in boots.items():
+        out[cid] = {name: {key: statistics.median(x.get(name, {}).get(key, 0) for x in b) for key in {k for x in b for k in x.get(name, {})}}
+                    for name in {n for x in b for n in x}}
+    return out
+
+
+def machine_lines(s):
+    """What the machine said about itself, older logs don't have all of it: which
+    versions of the programs ran, its NUMA nodes and whether the kernel moves
+    memory between them. That makes page faults of its own. How its CPUs idle: a
+    wakeup is cheap if the CPU polls and needs an interrupt if it sleeps or, in
+    a guest, halts. What a guest said about its spinlocks: with paravirt ones a
+    virtual CPU that waits for a lock halts after a while and is kicked awake,
+    with "nopvspin" it spins as on bare metal. And what the session wants
+    everybody to know who reads its tables ("note")."""
+    programs, ran, numa, idle, locks = set(), {}, collections.Counter(), collections.Counter(), collections.Counter()
+    for k in s['kernel']:
+        for f in kernel_logs(s, k):
+            for l in f:
+                if l.startswith('PROGRAMS '):
+                    programs.add(l[9:].strip())
+                elif l.startswith('RAN '):
+                    m = re.match(r'RAN \S+ (.*?): (.*)', l)
+                    path = re.search(r'\S*/([^/ ]+)', m[2]) if m else None
+                    if m:
+                        ran.setdefault(m[1], set()).add(path[1] if path else m[2].split()[0])
+                elif l.startswith('NUMA '):
+                    _, _, nodes, _, balancing = l.split()
+                    numa['%s node%s, kernel.numa_balancing %s' % (nodes, '' if nodes == '1' else 's', balancing)] += 1
+                elif l.startswith('IDLE '):
+                    t = l.split()
+                    idle['driver %s, governor %s, states: %s' % (t[2], t[4], t[6].replace(',', ', ').replace('_', ' '))] += 1
+                elif l.startswith('SPINLOCKS '):
+                    locks[l[10:].strip()] += 1
+    out = ['Programs: ' + ' AND ALSO '.join(sorted(programs))] if programs else []
+    if ran:
+        out.append('Ran: ' + '; '.join('%s (%s)' % (', '.join(sorted(names)), version) for version, names in sorted(ran.items(), key=lambda x: sorted(x[1]))))
+    if s.get('note'):
+        out.append('Note: ' + s['note'])
+    if len(numa) == 1:
+        out.append('NUMA: ' + next(iter(numa)))
+    elif numa:
+        out.append('NUMA: ' + ' AND ALSO '.join('%s in %d boot%s' % (x, n, '' if n == 1 else 's') for x, n in numa.most_common()))
+    if len(idle) == 1:
+        out.append('Idle: ' + next(iter(idle)))
+    elif idle:
+        out.append('Idle: ' + ' AND ALSO '.join('%s in %d boot%s' % (x, n, '' if n == 1 else 's') for x, n in idle.most_common()))
+    # Bare metal says nothing: no line then.
+    locks.pop('native', None)
+    if len(locks) == 1:
+        out.append('Spinlocks: the guest says "%s"' % next(iter(locks)).replace('"', "'"))
+    elif locks:
+        out.append('Spinlocks: ' + ' AND ALSO '.join('"%s" in %d boot%s' % (x.replace('"', "'"), n, '' if n == 1 else 's') for x, n in locks.most_common()))
+    return out
+
+
+def cmd_slowpaths(args):
+    """What the calls that use a pipe do about memory that isn't there, in the
+    cases in "slowpaths" of the session, next to the time that these take."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    data, dropped = load_logs(s, cases)
+    main = load_slowpaths(s, next(k for k in s['kernel'] if k['label'] == MAINLINE))
+
+    def total(maps, name, *key):
+        return sum(n for k, n in maps.get(name, {}).items() if k[:len(key)] == key)
+
+    def per(part, calls):
+        """Per 1000 calls."""
+        p = 1000 * part / calls if calls else 0
+        return '%.0f' % p if p >= 100 else '%.1f' % p if p >= 1 or not p else '%.2g' % p
+
+    def size(maps, call):
+        n = total(maps, 'bytes', call) / max(1, total(maps, 'returns', call))
+        return '%.0f KiB' % (n / 1024) if n >= 10240 else '%.1f KiB' % (n / 1024) if n >= 1024 else '%.0f B' % n if n else '-'
+
+    for k in s['kernel']:
+        if k['label'] in (MAINLINE, AGAIN):
+            continue
+        kernel, counts = k['label'], load_slowpaths(s, k)
+        ids = [c for c in pick_cases(s.get('slowpaths', []), cases) if c in counts and c in main]
+        if not ids:
+            continue
+        print('%s: %s against mainline' % (s['title'], kernel))
+        print(s['guest'])
+        for x in s['kernel']:
+            n = len(data[x['label']])
+            print('%s: %s, %d boot%s' % (x['label'], x['what'], n, '' if n == 1 else 's'))
+        print('\n'.join(machine_lines(s) + (['Logs without an end, left out: %s' % ' '.join(dropped)] if dropped else [])))
+        print('speed: + is faster than mainline. noise: %s. [fastest .. slowest boot] and the cv of the boots.' % noise_is(s))
+        print('page faults: those that read() and write() of a pipe took on the memory of the caller, both kernels pay for them.')
+        print('fallbacks: calls that could not do their work with the pipe locked and went on without the lock, a call counts once. Only %s has that.' % kernel)
+        print('Both per 1000 calls that use a pipe, counted with probes in a run of its own (programs/slowpaths.bt). The timed runs have no probes.')
+        print()
+        w = max([len(cases[c]['name']) for c in ids] + [30])
+        cell = '%-32s'
+        head = '%-' + str(w) + 's  %8s %6s  ' + cell + ' ' + cell + ' %-8s %10s %10s %10s'
+        print((head % ('', '', '', '', '', '', 'page', 'faults', 'fallbacks')).rstrip())
+        print((head % ('', 'speed', 'noise', 'mainline', kernel, 'verdict', 'mainline', kernel, kernel)).rstrip())
+        group, flags = None, []
+        for cid in ids:
+            c = cases[cid]
+            if c['title'] != group:
+                group = c['title']
+                print(group)
+            r, old, new = row(cid, data, kernel), main[cid], counts[cid]
+            if r:
+                u = {'us/MiB': ' us/MiB', 's': ' s'}.get(r['unit'], '')
+
+                def boots(med, v, c_):
+                    return '%s%s [%s .. %s] %s' % (num(med), u, num(min(v)), num(max(v)), pct(c_))
+                time_ = (pct(r['speed'], True), pct(r['noise']), boots(r['median_main'], r['main'], r['cv_main']), boots(r['median'], r['kernel'], r['cv']), r['verdict'])
+                flags += ['%s: %s' % (c['name'], f) for f in r['flags']]
+            else:
+                time_ = ('-', '-', '-', '-', '-')
+            print((head % ((c['name'], ) + time_ + (per(total(old, 'faults'), total(old, 'calls')), per(total(new, 'faults'), total(new, 'calls')),
+                                                    per(total(new, 'falls'), total(new, 'calls'))))).rstrip())
+        if flags:
+            print('\nTwo groups of boots: ' + '; '.join(flags))
+
+        print('\n\nWhat the calls did. page faults and fallbacks are per 1000 calls of that kind.\n')
+        head = '%-' + str(w) + 's %12s %12s %11s %11s %9s %9s %10s  %s'
+        print((head % ('', 'calls', '', 'per call', '', 'page', 'faults', 'fallbacks', '')).rstrip())
+        print((head % ('', 'mainline', kernel, 'mainline', kernel, 'mainline', kernel, kernel, '')).rstrip())
+        for cid in ids:
+            old, new = main[cid], counts[cid]
+            print(cases[cid]['name'])
+            for x, what in CALLS:
+                a, b = total(old, 'calls', x), total(new, 'calls', x)
+                if not a and not b:
+                    continue
+                rw = x in ('read', 'write')
+                falls = total(new, 'falls', x)
+                why = ', '.join('%s %s' % (text, '{:,.0f}'.format(total(new, 'falls', x, y))) for y, text in WHY if total(new, 'falls', x, y))
+                who = sorted(((n, key[1]) for key, n in new.get('who', {}).items() if key[0] == x), reverse=True)
+                who = ', '.join('%s %.0f%%' % (p, 100 * n / falls) for n, p in who[:3] if falls and n >= 0.01 * falls)
+                print((head % ('    ' + what, '{:,.0f}'.format(a), '{:,.0f}'.format(b), size(old, x) if rw else '', size(new, x) if rw else '',
+                               per(total(old, 'faults', x), a) if rw else '', per(total(new, 'faults', x), b) if rw else '',
+                               per(falls, b) if x not in ('splice', 'tee') else '', why + (' (%s)' % who if who else ''))).rstrip())
+                if rw and total(new, 'failed', x) + total(new, 'falls', x, 'hint') + total(new, 'walks', x):
+                    mib, hints, walks = total(new, 'bytes', x) / 1048576 or float('nan'), total(new, 'falls', x, 'hint'), total(new, 'walks', x)
+                    print('        %s: failed copies with the pipe locked: %.3g per MiB, %.3g per call. Copies without the lock: %.3g per MiB%s%s' % (
+                        kernel, total(new, 'failed', x) / mib, total(new, 'failed', x) / max(1, b), total(new, 'batches', x) / mib,
+                        '. Calls that did not even try it with the lock: %.3g per MiB, %.2g%% of these for nothing' % (hints / mib, 100 * total(new, 'wrong', x) / hints) if hints else '',
+                        '. Looked for the pages first: %.3g times per MiB' % (walks / mib) if walks else ''))
+                for label, maps in ((MAINLINE, old), (kernel, new)):
+                    # A probe that missed returns also missed the faults of these calls.
+                    if rw and total(maps, 'calls', x) >= 100 and total(maps, 'returns', x) < 0.98 * total(maps, 'calls', x):
+                        print('        %s: only %s of these calls were seen to return, the page faults are too low' % (label, '{:,.0f}'.format(total(maps, 'returns', x))))
+
+        pairs = [(cid, cases[cid]['like']) for cid in pick_cases(s['cases'], cases) if 'like' in cases[cid]]
+        pairs = [(a, b, row(a, data, kernel), row(b, data, kernel)) for a, b in pairs]
+        pairs = [p for p in pairs if p[2] and p[3]]
+        if pairs:
+            print('\n\nWhat one write() + read() costs when its memory is there and when it was never touched, ns.\n')
+            head = '%-' + str(w) + 's %10s %10s %10s %10s %16s %16s'
+            print((head % ('', 'there', '', 'never', 'touched', 'the page faults', 'our fallback')).rstrip())
+            print(head % ('', 'mainline', kernel, 'mainline', kernel, '(both pay)', '(on top)'))
+            for a, _, fresh, there in pairs:
+                fault = fresh['median_main'] - there['median_main']
+                print(head % (cases[a]['name'], num(there['median_main']), num(there['median']), num(fresh['median_main']), num(fresh['median']),
+                              '%.0f' % fault, '%+.0f' % (fresh['median'] - there['median'] - fault)))
+        print()
+        print('pipe-bench slowpaths %s, pipe-bench %s' % (s['path'], tool_version()))
+        print()
+
+
+def cmd_usecases(args):
+    """A session of real use-cases with a rule of their own.
+    A REGRESSION is slower than mainline by
+    more than twice the noise of the row and by more than the floor, 2% or
+    what "floor" of the case says (1 for the kernel builds), with no boots
+    that overlap. Slower by the table's own rule but not by this one is
+    "slower, under the floor". Next to the time the CPU time of everything
+    that the timed part started, from its cgroup: more than 10% above
+    mainline's is marked."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    ids = pick_cases(s['cases'], cases)
+    data, dropped = load_logs(s, cases)
+    kernels = [k['label'] for k in s['kernel'] if k['label'] not in (MAINLINE, AGAIN)]
+    cpu = {}
+    for k in s['kernel']:
+        pattern = os.path.join(s['raw'], s['logs'].replace('{kernel}', k['log']))
+        for n in range(1, s['boots'] + 1):
+            try:
+                with open(pattern.replace('{boot}', str(n)), errors='replace') as f:
+                    text = f.read()
+            except OSError:
+                continue
+            if not re.search(r'^DONE$', text, re.M):
+                continue
+            for cid, value in re.findall(r'^ALSO (\S+) (?:cpu_s_per_run|server_cpu_us_per_request) (\S+)$', text, re.M):
+                cpu.setdefault(cid, {}).setdefault(MAINLINE if k['label'] == AGAIN else k['label'], []).append(float(value))
+    default = s.get('floor', 2.0)
+    for kernel in kernels:
+        print('%s: the use-cases, %s against mainline' % (s['title'], kernel))
+        print(s['guest'])
+        for k in s['kernel']:
+            n = len(data[k['label']])
+            print('%s: %s, %d boot%s' % (k['label'], k['what'], n, '' if n == 1 else 's'))
+        if dropped:
+            print('Logs without an end, left out: %s' % ' '.join(dropped))
+        for line in machine_lines(s):
+            print(line)
+        print('+ is faster. noise: %s. REGRESSION: slower by more than twice the noise of the row and by more than the floor (%g%%, or what the row says), and no boots overlap.' % (noise_is(s), default))
+        print('CPU: of everything that the timed part started, + is more than mainline\'s. ! more than 10% above it.')
+        print(INTERVAL)
+        print()
+        # Only what is timed: a count has no floor.
+        rows = [r for r in (row(cid, data, kernel) for cid in ids) if r and r['unit'] not in COUNTS.values()]
+        w = max([len(cases[r['id']]['name']) for r in rows] or [10])
+        fmt = '%-' + str(w) + 's  %14s %8s %-17s %6s %6s  %-24s  %12s %8s'
+        print(fmt % ('', 'mainline', 'speed', '95% interval', 'noise', 'floor', 'verdict', 'CPU mainline', 'CPU'))
+        group, n = None, collections.Counter()
+        for r in rows:
+            c = cases[r['id']]
+            if c['title'] != group:
+                print(c['title'])
+                group = c['title']
+            floor = c.get('floor', default) / 100
+            slower = -r['speed']
+            if r['verdict'] in ('SLOWER', 'MORE'):
+                verdict = 'REGRESSION' if slower > 2 * r['noise'] and slower > floor else 'slower, under the floor'
+            else:
+                verdict = r['verdict']
+            n[verdict] += 1
+            by = cpu.get(r['id'], {})
+            m, k = by.get(MAINLINE), by.get(kernel)
+            change = statistics.median(k) / statistics.median(m) - 1 if m and k and statistics.median(m) > 0 else None
+            if change is not None and change > 0.10:
+                n['cpu'] += 1
+            u = {'us/MiB': ' us/MiB', 's': ' s', 'us/request': ' us'}.get(r['unit'], '')
+            print(fmt % (c['name'], num(r['median_main']) + u, pct(r['speed'], True), ci(r), pct(r['noise']), '%g%%' % (100 * floor),
+                         verdict + (' (2 levels)' if r['flags'] else ''), num(statistics.median(m)) if m else '-',
+                         '-' if change is None else '%+.1f%%%s' % (100 * change, '!' if change > 0.10 else '')))
+            if r['levels']:
+                print('\n'.join(level_lines(c['name'], kernel, MAINLINE, r['levels'], u)))
+        print()
+        print('%d use-cases: %d regressions, %d slower under the floor, %d level, %d faster. CPU time more than 10%% above mainline\'s in %d.' % (
+            len(rows), n['REGRESSION'], n['slower, under the floor'], n['level'], n['faster'], n['cpu']))
+        print('pipe-bench usecases %s, pipe-bench %s' % (s['path'], tool_version()))
+        print()
+
+
+def cmd_also(args):
+    """The ALSO lines of the cases of a session, the median of the boots and the
+    range: what a program counted beside the time that the table has."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    kernels, found = [k for k in s['kernel'] if k['label'] != AGAIN], {}
+    for k in kernels:
+        pattern = os.path.join(s['raw'], s['logs'].replace('{kernel}', k['log']))
+        for n in range(1, s['boots'] + 1):
+            try:
+                f = open(pattern.replace('{boot}', str(n)), errors='replace')
+            except OSError:
+                continue
+            with f:
+                text = f.read()
+            if not re.search(r'^DONE$', text, re.M):
+                continue
+            for cid, name, value in re.findall(r'^ALSO (\S+) (\S+) (\S+)$', text, re.M):
+                found.setdefault(cid, {}).setdefault(name, {}).setdefault(k['label'], []).append(float(value))
+    if not found:
+        sys.exit('no such lines in this session')
+    print('%s: what the programs say beside the time' % s['title'])
+    print(s['guest'])
+    for k in kernels:
+        print('%s: %s' % (k['label'], k['what']))
+    print('The median of the boots and [smallest .. biggest].')
+    cell = '%-27s'
+    for cid in pick_cases(s['cases'], cases):
+        if cid not in found:
+            continue
+        print()
+        print('%s: %s' % (cases[cid]['name'], cases[cid]['does']))
+        print(('  %-23s' + (' ' + cell) * len(kernels)) % (('', ) + tuple(k['label'] for k in kernels)))
+        for name, by in found[cid].items():
+            print(('  %-23s' + (' ' + cell) * len(kernels)) % ((name.replace('_', ' ').replace('MiB s', 'MiB/s'), ) + tuple(
+                '%s [%s .. %s]' % (num(statistics.median(by[k['label']])), num(min(by[k['label']])), num(max(by[k['label']]))) if k['label'] in by else '-' for k in kernels)))
+    print()
+    print('pipe-bench also %s, pipe-bench %s' % (s['path'], tool_version()))
+
+
+def load_cost(s, kernel):
+    """{case: {event: the mean of the boots}} from the COST lines."""
+    out = {}
+    pattern = os.path.join(s['raw'], s['logs'].replace('{kernel}', kernel['log']))
+    for n in range(1, s['boots'] + 1):
+        try:
+            f = open(pattern.replace('{boot}', str(n)), errors='replace')
+        except OSError:
+            continue
+        with f:
+            for line in f:
+                t = line.split()
+                if len(t) == 4 and t[0] == 'COST':
+                    out.setdefault(t[1], {}).setdefault(t[2], []).append(float(t[3]))
+    return {c: {e: statistics.fmean(v) for e, v in ev.items()} for c, ev in out.items()}
+
+
+def cmd_cost(args):
+    """What the cases in "cost" of the session take in time, in cycles and in sleeps,
+    every kernel next to mainline."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    data, dropped = load_logs(s, cases)
+    kernels = [k for k in s['kernel'] if k['label'] != AGAIN]
+    cost = {k['label']: load_cost(s, k) for k in kernels}
+    others = [k['label'] for k in kernels if k['label'] != MAINLINE]
+    ids = [c for c in pick_cases(s.get('cost', []), cases) if all('cycles:k' in cost[k['label']].get(c, {}) for k in kernels)]
+    print('%s: what it costs' % s['title'])
+    print(s['guest'])
+    for k in s['kernel']:
+        print('%s: %s, %d boots' % (k['label'], k['what'], len(data[k['label']])))
+    for line in machine_lines(s) + (['Logs without an end, left out: %s' % ' '.join(dropped)] if dropped else []):
+        print(line)
+    print('time: from the table, + takes longer than mainline, ! beyond the noise and no boots overlap. cycles: of all tasks of the program, in')
+    print('user space and in the kernel. switches: how often they gave up a CPU, mostly to sleep. All per MiB or per operation, like the time.')
+    columns = [('cycles', lambda e: e.get('cycles:u', 0) + e.get('cycles:k', 0), 0), ('switches', lambda e: e.get('context-switches', 0), 2)]
+    columns += [(ev.split(':')[-1], lambda e, ev=ev: e.get(ev, 0), 2) for ev in s.get('cost_events', [])]
+    if s.get('claims'):
+        print('claim wait: how often a reader slept because another one had claimed the tail. From a run with a probe, in every boot.')
+        columns += [('claim wait', lambda e: e.get('pipe_claim_sleep', 0), 2)]
+    print()
+    w = max(len(cases[c]['name']) for c in ids)
+    cell = '%10s ' + ' %9s' * len(others)
+    head = '%-' + str(w) + 's ' + ' |'.join([cell] * (1 + len(columns)))
+    print((head % (('', 'time') + ('', ) * len(others) + sum(((c[0][-10:], ) + ('', ) * len(others) for c in columns), ()))).rstrip())
+    short = [l[:9] for l in others]
+    print((head % (('', ) + (('mainline', ) + tuple(short)) * (1 + len(columns)))).rstrip())
+    group = None
+    for cid in ids:
+        c = cases[cid]
+        if c['title'] != group:
+            group = c['title']
+            print(group)
+        values, rows = [], {l: row(cid, data, l) for l in others}
+        first = next((r for r in rows.values() if r), None)
+        values.append('%s%s' % (num(first['median_main']), {'us/MiB': ' us', 's': ' s'}.get(first['unit'], ' ns')) if first else '-')
+        for l in others:
+            r = rows[l]
+            values.append('%+.1f%%%s' % (100 * (r['median'] / r['median_main'] - 1), '!' if r['verdict'] in ('SLOWER', 'faster') else ' ') if r else '-')
+        for _, f, digits in columns:
+            main = f(cost[MAINLINE][cid])
+            values.append('%.3g' % main if digits else num(main))
+            for l in others:
+                v = f(cost[l][cid])
+                # A percentage of next to nothing says nothing.
+                values.append('%+.0f%%' % (100 * (v / main - 1)) if main >= 0.01 and not digits else '%.3g' % v)
+        print(head % ((c['name'], ) + tuple(values)))
+    print()
+    print('pipe-bench cost %s, pipe-bench %s' % (s['path'], tool_version()))
+
+
+def cmd_profile(args):
+    """What one operation costs in which function, from the PROF lines of the
+    cases in "profile" of the session. For cases with one task: the time of the
+    program is the time of its operations. With "profile_counters" also for
+    many tasks: what all of them did per MiB, and their cycles by function."""
+    s = complete_session(load_session(args.session))
+    cases = load_cases(s.get('counts'))
+    labels = [k['label'] for k in s['kernel']]
+    for cid in s.get('profile', []):
+        unit, total, count, func, insn, per_op = None, {}, {}, {}, {}, {}
+        cycles = {}
+        for k in s['kernel']:
+            label, boots = k['label'], []
+            pattern = os.path.join(s['raw'], s['logs'].replace('{kernel}', k['log']))
+            for n in range(1, s.get('profile_boots', 1) + 1):
+                b = {'task': {}, 'func': {}, 'insn': {}, 'per': {}, 'time': None}
+                try:
+                    f = open(pattern.replace('{boot}', str(n)), errors='replace')
+                except OSError:
+                    continue
+                with f:
+                    for line in f:
+                        t = line.split()
+                        if len(t) < 5 or t[0] != 'PROF' or t[1] != cid:
+                            continue
+                        if t[2] == 'TASK':
+                            b['task'][t[3]] = float(t[4])
+                        elif t[2] == 'PER':
+                            b['per'].setdefault(t[3], float(t[4]))
+                        elif t[2] == 'FUNCTIME':
+                            unit, b['time'] = to_time(t[3], float(t[4]))
+                        elif t[2] == 'FUNC' and len(t) == 6:
+                            name = t[5] if t[4] == '[k]' else 'user space'
+                            b['func'][name] = b['func'].get(name, 0) + float(t[3]) / 100
+                        elif t[2] == 'INSNS' and len(t) == 6:
+                            b['insn'][t[5]] = b['insn'].get(t[5], 0) + float(t[3]) / 100
+                if b['time'] and b['func']:
+                    boots.append(b)
+            if not boots:
+                continue
+            total[label] = statistics.fmean(b['time'] for b in boots)
+            per_op[label] = {e: statistics.fmean(b['per'][e] for b in boots if e in b['per']) for e in dict.fromkeys(e for b in boots for e in b['per'])}
+            share = {f: statistics.fmean(b['func'].get(f, 0) for b in boots) for f in {f for b in boots for f in b['func']}}
+            cycles[label] = {f: v * (per_op[label].get('cycles:k', 0) + per_op[label].get('cycles:u', 0)) for f, v in share.items()}
+            func[label] = {f: statistics.fmean(b['func'].get(f, 0) * b['time'] for b in boots) for f in {f for b in boots for f in b['func']}}
+            c = {}
+            for b in boots:
+                # How many operations the program did while it was counted.
+                u = next((u for u in ('us_per_MiB', 'ns_per_op') if u in b['task']), None)
+                if u and b['task'].get('task-clock'):
+                    ops = b['task']['task-clock'] * (1e3 if u == 'us_per_MiB' else 1e6) / b['task'][u]
+                    for e in ('instructions:k', 'cycles:k'):
+                        c.setdefault(e, []).append(b['task'].get(e, float('nan')) / ops)
+            count[label] = {e: statistics.fmean(v) for e, v in c.items()}
+            insn[label] = {f: count[label].get('instructions:k', 0) * statistics.fmean(b['insn'].get(f, 0) for b in boots)
+                           for f in {f for b in boots for f in b['insn']}}
+        have = [l for l in labels if l in func]
+        if MAINLINE not in have:
+            continue
+        per = 'MiB' if unit == 'us/MiB' else 'operation'
+
+        def part(what, total, func, digits):
+            """The functions that differ most, the biggest one first."""
+            names = {f for l in have for f in func[l]}
+            names = sorted(names, key=lambda f: -max(abs(func[l].get(f, 0) - func[MAINLINE].get(f, 0)) for l in have))[:args.top]
+            w = max([len(f) + 2 for f in names] + [len(what), 34])
+
+            def line(what, values):
+                print(('%-' + str(w) + 's' + ' %18s' * len(have)) % ((what, ) + tuple('%.*f' % (digits, v) for v in values)))
+            line(what, [total[l] for l in have])
+            for f in sorted(names, key=lambda f: -max(func[l].get(f, 0) for l in have)):
+                line('  ' + f, [func[l].get(f, 0) for l in have])
+            line('  everything else', [total[l] - sum(func[l].get(f, 0) for f in names) for l in have])
+
+        print('%s: %s' % (cases[cid]['name'], cases[cid]['does']))
+        print(('%-34s' + ' %18s' * len(have)) % (('', ) + tuple(have)))
+        if not all(per_op.get(l) for l in have):
+            part('time, %s per %s' % ('us' if unit == 'us/MiB' else 'ns', per), total, func, 3)
+            if all(insn.get(l) for l in have):
+                part('instructions:k per ' + per, {l: count[l]['instructions:k'] for l in have}, insn, 0)
+        else:
+            print(('%-34s' + ' %18s' * len(have)) % (('time, %s per %s' % ('us' if unit == 'us/MiB' else 'ns', per), ) + tuple('%.2f' % total[l] for l in have)))
+            print('what all tasks did per ' + per)
+            for e in per_op[MAINLINE]:
+                v = [per_op[l].get(e, float('nan')) for l in have]
+                print(('%-34s' + ' %18s' * len(have)) % (('  ' + e, ) + tuple(
+                    ('%.0f' if max(v) >= 1000 else '%.2f') % x + (' (%+.0f%%)' % (100 * (x / v[0] - 1)) if i and v[0] else '') for i, x in enumerate(v))))
+            part('cycles per %s by function' % per, {l: per_op[l].get('cycles:k', 0) + per_op[l].get('cycles:u', 0) for l in have}, cycles, 0)
+        print()
+    print('pipe-bench profile %s, pipe-bench %s' % (s['path'], tool_version()))
+
+
+def cmd_cases(args):
+    s = load_session(args.session) if args.session else {}
+    cases = load_cases(s.get('counts'))
+    ids = pick_cases(s['cases'], cases) if args.session else list(cases)
+    group = None
+    for cid in ids:
+        c = cases[cid]
+        if c['title'] != group:
+            group = c['title']
+            print('\n%s' % group if cid != ids[0] else group)
+        print('  %-52s %s' % (c['name'], c['does']))
+
+
+def session_for(args):
+    """The driver's view of a session and the cases of each of its kernels."""
+    s = load_session(args.session)
+    cases = load_cases(s.get('counts'))
+    if not any(k['label'] == MAINLINE for k in s['kernel']):
+        sys.exit('%s has no kernel called %s' % (args.session, MAINLINE))
+    ids = pick_cases(s['cases'], cases)
+    ids_of = {k['label']: [i for i in ids if i in pick_cases(k['cases'], cases)] if 'cases' in k else ids for k in s['kernel']}
+    s['slowpaths_of'] = pick_cases(s.get('slowpaths', []), cases)
+    s['cost_of'] = pick_cases(s.get('cost', []), cases)
+    host_path = os.path.realpath(args.host)
+    host = driver.load_host(host_path)
+    what = (TOP, tool_version(), s, os.path.realpath(args.session), host, host_path)
+    if host.get('metal'):
+        return driver.Metal(*what, address=args.address), ids_of, cases
+    return driver.Session(*what), ids_of, cases
+
+
+def cmd_build(args):
+    d, _, _ = session_for(args)
+    d.build()
+    d.programs()
+
+
+def cmd_run(args):
+    d, ids_of, cases = session_for(args)
+    if 'not committed' in d.version and not args.dirty:
+        sys.exit('pipe-bench has changes that are not committed: commit them, or --dirty for a test')
+    d.resume = args.resume and os.path.exists(d.raw)
+    if os.path.exists(d.raw) and not args.resume:
+        sys.exit('%s exists already, --resume goes on with a session that was interrupted' % d.raw)
+    if args.until:
+        if d.host.get('metal'):
+            sys.exit('--until only works for guests')
+        d.until = calendar.timegm(time.strptime(args.until, '%Y-%m-%dT%H:%MZ'))
+    driver.end_on_signal()
+    if not args.inside:
+        d.build()
+        d.programs()
+        if d.host.get('reserve') and not args.no_reserve:
+            driver.reserve(d.host, d.s, [os.path.join(TOP, 'pipe-bench'), 'run', d.session_path, '--host', d.host_path, '--inside'] +
+                           (['--dirty'] if args.dirty else []) + (['--resume'] if args.resume else []) + (['--until', args.until] if args.until else []))
+    d.run(ids_of, cases)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog=__doc__.split('\n', 2)[2])
+    sub = p.add_subparsers(dest='cmd', required=True)
+    t = sub.add_parser('table')
+    t.add_argument('session')
+    t.add_argument('--tsv', action='store_true', help='all values, one line per case and kernel')
+    m = sub.add_parser('compare')
+    m.add_argument('session', nargs='+')
+    m.add_argument('--slower', action='store_true', help='only the cases that are slower with one of the kernels')
+    m.add_argument('--cases', help='only these, by id, separated by commas')
+    m.add_argument('--kernels', help='only these, by label, separated by semicolons')
+    a = sub.add_parser('against')
+    a.add_argument('session')
+    a.add_argument('old')
+    a.add_argument('new')
+    a.add_argument('--all', action='store_true', help='the cases that are level as well')
+    o = sub.add_parser('columns')
+    o.add_argument('session')
+    o.add_argument('--base', help='the kernel that the others are built on')
+    v = sub.add_parser('values')
+    v.add_argument('session')
+    v.add_argument('--cases', help='only these, by id, separated by commas')
+    n = sub.add_parser('also')
+    n.add_argument('session')
+    n = sub.add_parser('usecases')
+    n.add_argument('session')
+    o = sub.add_parser('cost')
+    o.add_argument('session')
+    w = sub.add_parser('slowpaths')
+    w.add_argument('session')
+    f = sub.add_parser('profile')
+    f.add_argument('session')
+    f.add_argument('--top', type=int, default=20, help='how many functions, those that differ most')
+    c = sub.add_parser('cases')
+    c.add_argument('session', nargs='?')
+    for name in ('run', 'build'):
+        r = sub.add_parser(name)
+        r.add_argument('session')
+        r.add_argument('--host', required=True)
+        r.add_argument('--address', help='user@address of a machine that is reached with ssh')
+        if name == 'run':
+            r.add_argument('--until', metavar='YYYY-MM-DDTHH:MMZ', help='start no boot that does not end before that time')
+            r.add_argument('--resume', action='store_true', help='go on with a session that was interrupted: only the boots without a complete log')
+            r.add_argument('--no-reserve', action='store_true', help='not through the reservation of the host file')
+            r.add_argument('--dirty', action='store_true', help='even if pipe-bench has changes that are not committed')
+            r.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
+    args = p.parse_args()
+    {'table': cmd_table, 'compare': cmd_compare, 'against': cmd_against, 'columns': cmd_columns, 'values': cmd_values, 'slowpaths': cmd_slowpaths, 'also': cmd_also, 'usecases': cmd_usecases, 'cost': cmd_cost, 'profile': cmd_profile, 'cases': cmd_cases, 'run': cmd_run, 'build': cmd_build}[args.cmd](args)
+
+
+if __name__ == '__main__':
+    main()

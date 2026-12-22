@@ -1,0 +1,54 @@
+# The cases of the first table of the cover letter: the series against
+# mainline, 5 boots per kernel.
+#
+# The series is named by its tree. Apply the patches to the base commit
+# and git has that tree, see the README.
+title = "pipe: don't sleep with the pipe locked, against mainline"
+boots = 5
+seconds = 1
+counts = [2, 8, 32, 128, 256]
+cases = [
+    "real-python-run", "real-python-read-1m", "real-python-read-64k",
+    "real-python-read-4k", "real-cat-file-pipe-ext4",
+    "real-cat-file-pipe-tmpfs", "rw-1m", "file-read",
+    "fio-tmpfs-read-1m-1", "fio-tmpfs-read-1m-4", "fio-ext4-read-1m-1",
+    "fio-ext4-read-1m-4", "rw-fresh-read-4k", "rw-fresh-read-64k",
+    "rw-fresh-read-1m", "rw-fresh-write-4k", "rw-fresh-write-64k",
+    "rw-fresh-write-1m", "group:messages", "group:messages-touched",
+    "group:readers", "group:mixed", "into-file-4x64k", "big-write",
+    "stream-64k", "stream-4k", "stream-1", "rw-1", "rw-4k", "rw-64k",
+    "small-write-1", "small-write-100", "small-read-1",
+    "small-read-100", "pingpong", "vmsplice-out-16", "shared-1b-proc",
+    "shared-1b-thread", "shared-4k-proc", "shared-4k-thread",
+    "jobserver-proc", "jobserver-thread", "jobserver-free-proc",
+]
+cost = [
+    "real-python-run", "real-python-read-1m", "real-python-read-64k",
+    "real-python-read-4k", "real-cat-file-pipe-ext4",
+    "real-cat-file-pipe-tmpfs", "rw-1m", "file-read",
+    "fio-tmpfs-read-1m-1", "fio-ext4-read-1m-1", "group:messages",
+    "group:messages-touched", "into-file-4x64k", "big-write",
+    "stream-64k", "shared-4k-proc-8", "shared-4k-proc-32",
+]
+cost_events = ["kmem:mm_page_alloc"]
+cost_boots = 2
+slowpaths = [
+    "real-python-run", "real-python-read-1m", "real-python-read-64k",
+    "real-python-read-4k", "rw-fresh-read-4k", "rw-fresh-read-64k",
+    "rw-fresh-read-1m", "rw-fresh-write-4k", "rw-fresh-write-64k",
+    "rw-fresh-write-1m", "messages-2x5-thread",
+]
+slowpaths_boots = 2
+claims = [
+    "messages-2x5-thread", "messages-5x10-thread",
+    "messages-2x5-thread-touched", "messages-5x10-thread-touched",
+    "messages-2x5-proc", "readers-fresh-256",
+]
+
+[[kernel]]
+label = "mainline"
+ref = "55b53566aca7ffffa2b0447ffc02e6b1dabca634"
+
+[[kernel]]
+label = "series"
+ref = "d2add2e3d72e8b0dff003d7cff470002d33a19c0"

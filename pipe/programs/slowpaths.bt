@@ -1,0 +1,232 @@
+#!/usr/bin/env bpftrace
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * slowpaths.bt: what the calls that use a pipe do about memory that isn't
+ * there. With mainline they take the page faults with the pipe locked. With the
+ * pipe spinlock series such a call goes on without the lock, its fallback, and
+ * takes the same page faults there. Runs on both: slowpaths.sh leaves out what
+ * mainline doesn't have, from the line "SERIES" on.
+ *
+ *   @calls[CALL]	every read() and write() of a pipe, vmsplice(), splice()
+ *			and tee(), but for the pipe that bpftrace itself has
+ *   @returns[CALL]	how many of the read() and write() were seen to return.
+ *			Clearly less than @calls: @faults and @bytes are too low
+ *   @bytes[CALL]	what read() and write() moved
+ *   @faults[CALL, KIND] page faults, minor and major, that read() and write()
+ *			took on the memory of the caller
+ *   @allfaults[KIND]	all page faults of the machine meanwhile
+ * and with the series:
+ *   @falls[CALL, WHY]	calls that took the fallback. A call counts once, with the
+ *			first reason:
+ *	fault		the memory isn't there, i.e., it needs a page fault
+ *	page		the pool is empty and no page can be had without sleeping
+ *	confirm		the data in the pipe isn't read from the disk yet
+ *	big		more than 64 KiB in one go
+ *	hint		the last call took page faults, so this one did not try it
+ *			with the pipe locked first
+ *   @failed[CALL]	copies with the pipe locked that needed a page fault
+ *   @wrong[CALL]	calls with the reason "hint" that took no page fault
+ *   @walks[CALL]	how often they looked for pages with get_user_pages_fast_only()
+ *   @batches[CALL]	how often the functions of the fallback ran, a call that
+ *			moves a lot needs them more than once
+ *   @who[CALL, NAME]	the programs whose calls @falls counts
+ *
+ * Only functions that aren't inlined are probed, so the kernel is the one that
+ * is timed. slowpaths.sh looks whether they are all there.
+ */
+
+/* @in: 1 in a read(), 2 in a write(). @why: what went wrong last, 9: counted. */
+kprobe:anon_pipe_read
+/comm != "bpftrace"/
+{
+	@calls["read"] = count();
+	@in[tid] = 1;
+	@why[tid] = 0;
+	@pf[tid] = 0;
+	@hinted[tid] = 0;
+}
+
+kprobe:anon_pipe_write
+/comm != "bpftrace"/
+{
+	@calls["write"] = count();
+	@in[tid] = 2;
+	@why[tid] = 0;
+	@pf[tid] = 0;
+	@hinted[tid] = 0;
+}
+
+kretprobe:anon_pipe_read
+/@in[tid]/
+{
+	@returns["read"] = count();
+	if ((int64)retval > 0) {
+		@bytes["read"] = sum(retval);
+	}
+	if (@hinted[tid] && @pf[tid] == 0) {
+		@wrong["read"] = count();
+	}
+	@in[tid] = 0;
+}
+
+kretprobe:anon_pipe_write
+/@in[tid]/
+{
+	@returns["write"] = count();
+	if ((int64)retval > 0) {
+		@bytes["write"] = sum(retval);
+	}
+	if (@hinted[tid] && @pf[tid] == 0) {
+		@wrong["write"] = count();
+	}
+	@in[tid] = 0;
+}
+
+/*
+ * Those that were handled. A copy that isn't allowed to take a page fault gets
+ * the exception as well but doesn't show up here.
+ */
+software:minor-faults:1
+{
+	@allfaults["minor"] = count();
+	if (@in[tid]) {
+		@pf[tid] = 1;
+	}
+	if (@in[tid] == 1) {
+		@faults["read", "minor"] = count();
+	} else if (@in[tid] == 2) {
+		@faults["write", "minor"] = count();
+	}
+}
+
+software:major-faults:1
+{
+	@allfaults["major"] = count();
+	if (@in[tid]) {
+		@pf[tid] = 1;
+	}
+	if (@in[tid] == 1) {
+		@faults["read", "major"] = count();
+	} else if (@in[tid] == 2) {
+		@faults["write", "major"] = count();
+	}
+}
+
+kprobe:SYS_vmsplice
+{
+	@calls["vmsplice"] = count();
+}
+
+kprobe:do_splice
+{
+	@calls["splice"] = count();
+}
+
+kprobe:do_tee
+{
+	@calls["tee"] = count();
+}
+
+tracepoint:sched:sched_process_exit
+/@in[tid] || @why[tid]/
+{
+	delete(@in[tid]);
+	delete(@why[tid]);
+	delete(@pf[tid]);
+	delete(@hinted[tid]);
+}
+
+END
+{
+	clear(@in);
+	clear(@why);
+	clear(@pf);
+	clear(@hinted);
+}
+
+/* SERIES: only there in a kernel with the pipe spinlock series */
+
+/*
+ * The last thing that goes wrong before the fallback is the reason for it. The
+ * copy with page faults disabled: the exception is fixed up.
+ */
+kprobe:fixup_exception
+/@in[tid] && @why[tid] != 9/
+{
+	@why[tid] = 1;
+	if (@in[tid] == 1) {
+		@failed["read"] = count();
+	} else {
+		@failed["write"] = count();
+	}
+}
+
+kretprobe:alloc_pages_noprof
+/@in[tid] == 2 && @why[tid] != 9 && retval == 0/
+{
+	@why[tid] = 2;
+}
+
+kretprobe:page_cache_pipe_buf_confirm
+/@in[tid] == 1 && @why[tid] != 9 && retval != 0/
+{
+	@why[tid] = 3;
+}
+
+kprobe:get_user_pages_fast_only
+/@in[tid]/
+{
+	if (@in[tid] == 1) {
+		@walks["read"] = count();
+	} else {
+		@walks["write"] = count();
+	}
+}
+
+kprobe:anon_pipe_read_unlocked
+{
+	@batches["read"] = count();
+	if (@why[tid] != 9) {
+		if (@why[tid] == 1) {
+			@falls["read", "fault"] = count();
+		} else if (@why[tid] == 3) {
+			@falls["read", "confirm"] = count();
+		} else if (*(uint64 *)(arg0 + 24) < 65536) {
+			/* pipe_read_state::ret: it has not read 64 KiB yet. */
+			@falls["read", "hint"] = count();
+			@hinted[tid] = 1;
+		} else {
+			@falls["read", "big"] = count();
+		}
+		@who["read", comm] = count();
+		@why[tid] = 9;
+	}
+}
+
+kprobe:anon_pipe_write_unlocked
+{
+	@batches["write"] = count();
+	if (@why[tid] != 9) {
+		if (@why[tid] == 1) {
+			@falls["write", "fault"] = count();
+		} else if (@why[tid] == 2) {
+			@falls["write", "page"] = count();
+		} else if (*(uint64 *)(*(uint64 *)(arg0 + 16) + 24) <= 65536) {
+			/* iov_iter_count(pipe_write_state::from) */
+			@falls["write", "hint"] = count();
+			@hinted[tid] = 1;
+		} else {
+			@falls["write", "big"] = count();
+		}
+		@who["write", comm] = count();
+		@why[tid] = 9;
+	}
+}
+
+/* It only gets there if get_user_pages_fast_only() did not find a page. */
+kprobe:vmsplice_get_pages
+{
+	@batches["vmsplice"] = count();
+	@falls["vmsplice", "fault"] = count();
+	@who["vmsplice", comm] = count();
+}
