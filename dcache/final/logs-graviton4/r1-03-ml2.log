@@ -1,0 +1,157 @@
+BEGIN 2026-12-21T13:55:58Z r1-03-ml2 round 1 7.4.0-rc3-pb-fml2
+T0 1797861358
+KSYM _text=ffffa30e84a00000
+KPHYS 10005e00000-1000750ffff
+CMDLINE BOOT_IMAGE=/boot/vmlinuz-6.12.121+deb13-cloud-arm64 root=PARTUUID=<partuuid> ro console=tty0 console=ttyS0 panic=60 softlockup_panic=1 nmi_watchdog=panic systemd.unit=graphical.target systemd.wants=kernel-command-line.service systemd.run=/opt/dentry-bench/final/run/boot.sh systemd.run_success_action=none systemd.run_failure_action=none
+UPTIME 48.59
+QUIET 0.0 per mille busy after 1 tries of 10 s
+TMP tmpfs tmpfs rw,nosuid,nodev,size=197708340k,nr_inodes=1048576,inode64
+GUEST cpus 192 memory 377 GB
+IDLE driver none governor menu
+CASE dc-stat 1 ns_per_op 618.32
+RUN dc-stat 1 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-open 1 ns_per_op 989.66
+RUN dc-open 1 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-opath 1 ns_per_op 964.70
+RUN dc-opath 1 where=tmp wall=1.01 busy_pm=5.1 sessions=0/0 rc=0
+CASE dc-create 1 ns_per_op 3483.68
+RUN dc-create 1 where=tmp wall=1.04 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-reopen 1 ns_per_op 1352.57
+RUN dc-reopen 1 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-stat36 1 ns_per_op 633.77
+RUN dc-stat36 1 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-pipe 1 ns_per_op 1825.10
+RUN dc-pipe 1 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-stat 2 ns_per_op 626.63
+RUN dc-stat 2 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-open 2 ns_per_op 992.51
+RUN dc-open 2 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-opath 2 ns_per_op 909.56
+RUN dc-opath 2 where=tmp wall=1.01 busy_pm=5.1 sessions=0/0 rc=0
+CASE dc-create 2 ns_per_op 3481.36
+RUN dc-create 2 where=tmp wall=1.04 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-reopen 2 ns_per_op 1346.71
+RUN dc-reopen 2 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-stat36 2 ns_per_op 637.09
+RUN dc-stat36 2 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-pipe 2 ns_per_op 1809.87
+RUN dc-pipe 2 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE insns-dc-stat 1 insns_per_op 4733.81
+RUN insns-dc-stat 1 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE insns-dc-open 1 insns_per_op 7318.31
+RUN insns-dc-open 1 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE insns-dc-opath 1 insns_per_op 6203.10
+RUN insns-dc-opath 1 where=tmp wall=1.01 busy_pm=5.2 sessions=0/0 rc=0
+CASE insns-dc-create 1 insns_per_op 23254.12
+RUN insns-dc-create 1 where=tmp wall=1.04 busy_pm=5.2 sessions=0/0 rc=0
+CASE insns-dc-reopen 1 insns_per_op 8992.99
+RUN insns-dc-reopen 1 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE insns-dc-stat36 1 insns_per_op 4898.82
+RUN insns-dc-stat36 1 where=tmp wall=1.01 busy_pm=5.3 sessions=0/0 rc=0
+CASE insns-dc-pipe 1 insns_per_op 13753.91
+RUN insns-dc-pipe 1 where=tmp wall=1.02 busy_pm=5.2 sessions=0/0 rc=0
+CASE dc-stat-same-192 1 ns_per_op 27301.66
+RUN dc-stat-same-192 1 where=tmp wall=1.14 busy_pm=970.3 sessions=0/0 rc=0
+CASE dc-opath-same-192 1 ns_per_op 44884.05
+RUN dc-opath-same-192 1 where=tmp wall=1.19 busy_pm=958.2 sessions=0/0 rc=0
+CASE dc-open-same-192 1 ns_per_op 32909.29
+RUN dc-open-same-192 1 where=tmp wall=1.14 busy_pm=969.7 sessions=0/0 rc=0
+CASE dc-stat-same-64 1 ns_per_op 9176.69
+RUN dc-stat-same-64 1 where=tmp wall=1.11 busy_pm=330.1 sessions=0/0 rc=0
+CASE dc-open-same-64 1 ns_per_op 8800.27
+RUN dc-open-same-64 1 where=tmp wall=1.11 busy_pm=330.2 sessions=0/0 rc=0
+CASE dc-walk-192 1 ns_per_op 15090.63
+RUN dc-walk-192 1 where=tmp wall=1.22 busy_pm=951.4 sessions=0/0 rc=0
+CASE dc-stat-own-64 1 ns_per_op 615.50
+RUN dc-stat-own-64 1 where=tmp wall=1.11 busy_pm=330.5 sessions=0/0 rc=0
+CASE dc-open-own-64 1 ns_per_op 5348.01
+RUN dc-open-own-64 1 where=tmp wall=1.11 busy_pm=330.8 sessions=0/0 rc=0
+CASE dc-stat-own-192 1 ns_per_op 614.16
+RUN dc-stat-own-192 1 where=tmp wall=1.12 busy_pm=985.4 sessions=0/0 rc=0
+CASE dc-open-own-192 1 ns_per_op 16244.55
+RUN dc-open-own-192 1 where=tmp wall=1.13 busy_pm=979.4 sessions=0/0 rc=0
+CASE dc-stat-own-192 2 ns_per_op 616.43
+RUN dc-stat-own-192 2 where=tmp wall=1.12 busy_pm=985.1 sessions=0/0 rc=0
+CASE dc-open-own-192 2 ns_per_op 16209.86
+RUN dc-open-own-192 2 where=tmp wall=1.12 busy_pm=980.3 sessions=0/0 rc=0
+CASE dc-stat-own-192 3 ns_per_op 615.38
+RUN dc-stat-own-192 3 where=tmp wall=1.12 busy_pm=984.6 sessions=0/0 rc=0
+CASE dc-open-own-192 3 ns_per_op 16222.89
+RUN dc-open-own-192 3 where=tmp wall=1.12 busy_pm=981.7 sessions=0/0 rc=0
+RAN wis-unlink1-p-1 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/unlink1_processes -s 5 -t 1
+CASE wis-unlink1-p-1 1 ns_per_op 3227.82
+RUN wis-unlink1-p-1 1 where=fresh-tmp wall=11.09 busy_pm=5.2 sessions=0/0 rc=0
+RAN wis-unlink1-p-1 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/unlink1_processes -s 5 -t 1
+CASE wis-unlink1-p-1 2 ns_per_op 3217.29
+RUN wis-unlink1-p-1 2 where=fresh-tmp wall=11.06 busy_pm=5.2 sessions=0/0 rc=0
+RAN wis-unlink1-p-100p 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/unlink1_processes -s 5 -t 192
+CASE wis-unlink1-p-100p 1 ns_per_op 8922.99
+RUN wis-unlink1-p-100p 1 where=fresh-tmp wall=11.30 busy_pm=970.7 sessions=0/0 rc=0
+RAN wis-unlink1-p-100p 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/unlink1_processes -s 5 -t 192
+CASE wis-unlink1-p-100p 2 ns_per_op 8153.35
+RUN wis-unlink1-p-100p 2 where=fresh-tmp wall=11.31 busy_pm=969.4 sessions=0/0 rc=0
+RAN wis-unlink1-p-100p 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/unlink1_processes -s 5 -t 192
+CASE wis-unlink1-p-100p 3 ns_per_op 8553.66
+RUN wis-unlink1-p-100p 3 where=fresh-tmp wall=11.31 busy_pm=970.3 sessions=0/0 rc=0
+RAN wis-open1-p-1 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/open1_processes -s 5 -t 1
+CASE wis-open1-p-1 1 ns_per_op 836.61
+RUN wis-open1-p-1 1 where=tmp wall=11.07 busy_pm=5.2 sessions=0/0 rc=0
+RAN wis-open1-p-100p 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/open1_processes -s 5 -t 192
+CASE wis-open1-p-100p 1 ns_per_op 84.416
+RUN wis-open1-p-100p 1 where=fresh-tmp wall=11.36 busy_pm=973.9 sessions=0/0 rc=0
+RAN wis-open1-p-100p 75f66e45697e: setarch linux64 -R /opt/dentry-bench/opt/lkp/bin/open1_processes -s 5 -t 192
+CASE wis-open1-p-100p 2 ns_per_op 84.3455
+RUN wis-open1-p-100p 2 where=fresh-tmp wall=11.36 busy_pm=973.8 sessions=0/0 rc=0
+RAN lm-stat-1 106eafd75322: /opt/dentry-bench/opt/lkp/bin/lat_syscall -P 1 -N 5 stat /dev/shm/tmp.uQT74fdRdS/file
+CASE lm-stat-1 1 ns_per_op 558.1
+RUN lm-stat-1 1 where=tmp wall=5.81 busy_pm=5.2 sessions=0/0 rc=0
+RAN lm-open-1 106eafd75322: /opt/dentry-bench/opt/lkp/bin/lat_syscall -P 1 -N 5 open /dev/shm/tmp.b2ZOYw0D4t/file
+CASE lm-open-1 1 ns_per_op 915.1
+RUN lm-open-1 1 where=tmp wall=5.78 busy_pm=5.2 sessions=0/0 rc=0
+ALSO ng-chdir chdir_calls_per_sec 15152.00
+RAN ng-chdir stress-ng 0.22.03, 3cfa5475e40e: /opt/dentry-bench/opt/lkp/bin/stress-ng --timeout 20 --times --verify --metrics --no-rand-seed --chdir 192
+CASE ng-chdir 1 ns_per_op 3.89742e+06
+RUN ng-chdir 1 where=fresh-shm wall=21.21 busy_pm=907.9 sessions=0/0 rc=0
+ALSO ng-link links_created_removed_per_sec 748.34
+RAN ng-link stress-ng 0.22.03, 3cfa5475e40e: /opt/dentry-bench/opt/lkp/bin/stress-ng --timeout 20 --times --verify --metrics --no-rand-seed --link 192
+CASE ng-link 1 ns_per_op 5.70125e+07
+RUN ng-link 1 where=fresh-shm wall=22.12 busy_pm=979.8 sessions=0/0 rc=0
+ALSO ng-link-1 links_created_removed_per_sec 92033.87
+RAN ng-link-1 stress-ng 0.22.03, 3cfa5475e40e: /opt/dentry-bench/opt/lkp/bin/stress-ng --timeout 20 --times --verify --metrics --no-rand-seed --link 1
+CASE ng-link-1 1 ns_per_op 8.90472e+07
+RUN ng-link-1 1 where=fresh-shm wall=20.13 busy_pm=5.2 sessions=0/0 rc=0
+ALSO ng-link-1 links_created_removed_per_sec 91722.57
+RAN ng-link-1 stress-ng 0.22.03, 3cfa5475e40e: /opt/dentry-bench/opt/lkp/bin/stress-ng --timeout 20 --times --verify --metrics --no-rand-seed --link 1
+CASE ng-link-1 2 ns_per_op 8.92857e+07
+RUN ng-link-1 2 where=fresh-shm wall=20.11 busy_pm=5.2 sessions=0/0 rc=0
+RAN ub-spawn-100p 357c27188a54: 192 times /opt/dentry-bench/opt/lkp/bin/unixbench-spawn 10, 1 times
+CASE ub-spawn-100p 1 ns_per_op 15281
+RUN ub-spawn-100p 1 where=tmp wall=10.26 busy_pm=935.6 sessions=0/0 rc=0
+RAN ub-spawn-100p 357c27188a54: 192 times /opt/dentry-bench/opt/lkp/bin/unixbench-spawn 10, 1 times
+CASE ub-spawn-100p 2 ns_per_op 14834.9
+RUN ub-spawn-100p 2 where=tmp wall=10.27 busy_pm=921.3 sessions=0/0 rc=0
+CASE tree-untar 1 s_per_run 1.1359
+RUN tree-untar 1 where=tmp wall=2.89 busy_pm=6.0 sessions=0/0 rc=0
+CASE tree-rm 1 s_per_run 0.4257
+RUN tree-rm 1 where=tmp wall=1.55 busy_pm=5.2 sessions=0/0 rc=0
+ALSO tree-du-1 tasks 1
+CASE tree-du-1 1 s_per_run 0.0948
+RUN tree-du-1 1 where=tmp wall=2.18 busy_pm=5.1 sessions=0/0 rc=0
+ALSO tree-du-100p tasks 192
+CASE tree-du-100p 1 s_per_run 0.2261
+RUN tree-du-100p 1 where=tmp wall=2.37 busy_pm=465.8 sessions=0/0 rc=0
+ALSO tree-open-1 tasks 1
+CASE tree-open-1 1 s_per_run 0.2238
+RUN tree-open-1 1 where=tmp wall=0.95 busy_pm=6.2 sessions=0/0 rc=0
+CASE kernel-build 1 s_per_run 29.025
+RUN kernel-build 1 where=tmp wall=67.76 busy_pm=324.1 sessions=0/0 rc=0
+CASE kernel-build 2 s_per_run 29.468
+RUN kernel-build 2 where=tmp wall=32.14 busy_pm=340.9 sessions=0/0 rc=0
+PERFSTAT wis-unlink1-p-100p ns_per_op 8085.97 duration_time=11393778956 instructions:k=132685079949 cycles:k=115238370339 context-switches=292613 cpu-migrations=2307 
+PERFSTAT wis-unlink1-p-1 ns_per_op 3287.39 duration_time=11073762209 instructions:k=70132563869 cycles:k=28120645571 context-switches=9409 cpu-migrations=245 
+PERFSTAT ng-link-1 ns_per_op 9.05797e+07 duration_time=20120239875 instructions:k=116164376889 cycles:k=48893041170 context-switches=23714 cpu-migrations=230 
+KSYM _text=ffffa30e84a00000
+KPHYS 10005e00000-1000750ffff
+T1 1797861754
+END 2026-12-21T14:02:34Z UPTIME 444.84
+DONE
