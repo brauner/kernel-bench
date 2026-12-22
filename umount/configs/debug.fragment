@@ -1,0 +1,38 @@
+# umount-bench: the correctness kernel for the selftests suite, merged on top
+# of x86_64_defconfig by bin/build-kernel.sh -c debug.  KASAN and lockdep,
+# and the block devices and filesystems that can hold a mount open (the
+# holders the mount_cycle selftests exercise); timings from this kernel are
+# meaningless.
+CONFIG_LOCALVERSION_AUTO=y
+CONFIG_USER_NS=y
+CONFIG_TMPFS=y
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_EXT4_FS=y
+CONFIG_EXT4_USE_FOR_EXT2=y
+CONFIG_DEBUG_INFO_NONE=y
+CONFIG_KASAN=y
+CONFIG_KASAN_GENERIC=y
+CONFIG_KASAN_INLINE=y
+CONFIG_PROVE_LOCKING=y
+CONFIG_DEBUG_ATOMIC_SLEEP=y
+CONFIG_DEBUG_LIST=y
+CONFIG_LIST_HARDENED=y
+CONFIG_DEBUG_VFS=y
+CONFIG_DEBUG_MUTEXES=y
+CONFIG_DEBUG_RWSEMS=y
+CONFIG_DEBUG_SPINLOCK=y
+CONFIG_DEBUG_RT_MUTEXES=y
+CONFIG_DEBUG_WW_MUTEX_SLOWPATH=y
+# holders: md bitmap files, fuse passthrough, zram backing devices, zoned
+# loop devices, ecryptfs lower files, fanotify marks, usb gadget backing files
+CONFIG_BLK_DEV_MD=y
+CONFIG_MD_RAID1=y
+CONFIG_FUSE_FS=y
+CONFIG_FUSE_PASSTHROUGH=y
+CONFIG_ZRAM=y
+CONFIG_BLK_DEV_ZONED=y
+CONFIG_BLK_DEV_ZONED_LOOP=y
+CONFIG_ECRYPT_FS=y
+CONFIG_FANOTIFY=y
+CONFIG_USB_GADGET=y
+CONFIG_MINIX_FS=y

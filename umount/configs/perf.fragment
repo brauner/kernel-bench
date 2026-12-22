@@ -1,0 +1,17 @@
+# umount-bench: the timing kernel, merged on top of x86_64_defconfig by
+# bin/build-kernel.sh -c perf.  No debugging, the function profiler for the
+# per-operation call counts, the filesystems and namespaces the suites need.
+CONFIG_LOCALVERSION_AUTO=y
+CONFIG_USER_NS=y
+CONFIG_TMPFS=y
+CONFIG_BLK_DEV_LOOP=y
+CONFIG_EXT4_FS=y
+CONFIG_EXT4_USE_FOR_EXT2=y
+CONFIG_DEBUG_INFO_NONE=y
+CONFIG_FUNCTION_TRACER=y
+CONFIG_DYNAMIC_FTRACE=y
+CONFIG_FUNCTION_GRAPH_TRACER=y
+CONFIG_FUNCTION_PROFILER=y
+CONFIG_PERF_EVENTS=y
+CONFIG_FANOTIFY=y
+CONFIG_KALLSYMS=y

@@ -1,0 +1,3 @@
+# umount-bench: raise the possible cpu count of the timing kernel to run VMs
+# above the x86_64_defconfig default of 64 (pass as a second -c to build-kernel.sh)
+CONFIG_NR_CPUS=512

@@ -1,0 +1,17 @@
+#!/bin/sh
+# umount-bench VM init: run the suite named on the kernel command line, then power off.
+. /lib.sh
+bench_boot
+case "${bench_suite:-}" in
+throughput)	suite_throughput ;;
+scale)		suite_scale ;;
+propns)		suite_propns ;;
+heldprof)	suite_heldprof ;;
+perf)		suite_perf ;;
+selftests)	suite_selftests ;;
+pin)		suite_pin ;;
+notify)		suite_notify ;;
+shell)		suite_shell ;;
+*)		echo "unknown suite '${bench_suite:-}': throughput scale propns heldprof perf selftests pin notify shell" ;;
+esac
+bench_end
