@@ -1,0 +1,51 @@
+dc-stat 1 tmp 60 dcachecase stat
+dc-open 1 tmp 60 dcachecase open
+dc-opath 1 tmp 60 dcachecase opath
+dc-create 1 tmp 60 dcachecase create
+dc-reopen 1 tmp 60 dcachecase reopen
+dc-stat36 1 tmp 60 dcachecase stat36
+dc-pipe 1 tmp 60 dcachecase pipe
+dc-stat 1 tmp 60 dcachecase stat
+dc-open 1 tmp 60 dcachecase open
+dc-opath 1 tmp 60 dcachecase opath
+dc-create 1 tmp 60 dcachecase create
+dc-reopen 1 tmp 60 dcachecase reopen
+dc-stat36 1 tmp 60 dcachecase stat36
+dc-pipe 1 tmp 60 dcachecase pipe
+insns-dc-stat 1 tmp 60 dcachecase insns stat
+insns-dc-open 1 tmp 60 dcachecase insns open
+insns-dc-opath 1 tmp 60 dcachecase insns opath
+insns-dc-create 1 tmp 60 dcachecase insns create
+insns-dc-reopen 1 tmp 60 dcachecase insns reopen
+insns-dc-stat36 1 tmp 60 dcachecase insns stat36
+insns-dc-pipe 1 tmp 60 dcachecase insns pipe
+dc-stat-same-192 1 tmp 60 dcachecase many stat 192 same
+dc-opath-same-192 1 tmp 60 dcachecase many opath 192 same
+dc-open-same-192 1 tmp 60 dcachecase many open 192 same
+dc-stat-same-64 1 tmp 60 dcachecase many stat 64 same
+dc-open-same-64 1 tmp 60 dcachecase many open 64 same
+dc-walk-192 1 tmp 60 dcachecase walk 192
+dc-stat-own-64 1 tmp 60 dcachecase many stat 64 own
+dc-open-own-64 1 tmp 60 dcachecase many open 64 own
+dc-stat-own-192 1 tmp 60 dcachecase many stat 192 own
+dc-open-own-192 1 tmp 60 dcachecase many open 192 own
+dc-stat-own-192 1 tmp 60 dcachecase many stat 192 own
+dc-open-own-192 1 tmp 60 dcachecase many open 192 own
+dc-stat-own-192 1 tmp 60 dcachecase many stat 192 own
+dc-open-own-192 1 tmp 60 dcachecase many open 192 own
+wis-unlink1-p-1 2 fresh-tmp 60 lkp.sh /opt/dentry-bench/opt will-it-scale unlink1 process 1 5
+wis-unlink1-p-100p 3 fresh-tmp 60 lkp.sh /opt/dentry-bench/opt will-it-scale unlink1 process 100% 5
+wis-open1-p-1 1 tmp 60 lkp.sh /opt/dentry-bench/opt will-it-scale open1 process 1 5
+wis-open1-p-100p 2 fresh-tmp 60 lkp.sh /opt/dentry-bench/opt will-it-scale open1 process 100% 5
+lm-stat-1 1 tmp 180 lkp.sh /opt/dentry-bench/opt lmbench stat 1 5
+lm-open-1 1 tmp 180 lkp.sh /opt/dentry-bench/opt lmbench open 1 5
+ng-chdir 1 fresh-shm 120 lkp.sh /opt/dentry-bench/opt stress-ng chdir 100% 20
+ng-link 1 fresh-shm 120 lkp.sh /opt/dentry-bench/opt stress-ng link 100% 20
+ng-link-1 2 fresh-shm 120 lkp.sh /opt/dentry-bench/opt stress-ng link 1 20
+ub-spawn-100p 2 tmp 60 lkp.sh /opt/dentry-bench/opt unixbench spawn 100% 1
+tree-untar 1 tmp 300 treecase.sh /opt/dentry-bench/sources/linux.tar.zst untar
+tree-rm 1 tmp 300 treecase.sh /opt/dentry-bench/sources/linux.tar.zst rm
+tree-du-1 1 tmp 300 treecase.sh /opt/dentry-bench/sources/linux.tar.zst du 1
+tree-du-100p 1 tmp 600 treecase.sh /opt/dentry-bench/sources/linux.tar.zst du 100%
+tree-open-1 1 tmp 300 treecase.sh /opt/dentry-bench/sources/linux.tar.zst open 1
+kernel-build 2 tmp 900 kbuildcase.sh /opt/dentry-bench/sources/linux.tar.zst

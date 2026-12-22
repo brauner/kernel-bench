@@ -1,0 +1,3 @@
+name = "Xeon 6975P-C"
+what = "Intel Xeon 6975P-C (Granite Rapids), 96 cores, 192 threads, 384 GiB, bare metal. The kernels boot with kexec."
+config = "Ubuntu 26.04's -aws config cut down with localmodconfig, CONFIG_PREEMPT_LAZY=y"

@@ -1,0 +1,308 @@
+# The benchmark cases. "name" is what the tables print, "does" says in one
+# line what a case does, "run" is the program (programs/) with its arguments.
+# Every program prints one line "RESULT ns_per_op X" or "RESULT us_per_MiB X",
+# a time, for one case. A session picks cases by id or by group ("group:calls").
+
+[group.build]
+title = "Real use"
+
+[[case]]
+id = "kernel-build"
+group = "build"
+name = "kernel build, make -j with all CPUs"
+does = "defconfig vmlinux on a tmpfs; make and its sub-makes pass job tokens through a pipe, seconds per build"
+run = "kbuildcase.sh {sources}/linux.tar.zst"
+timeout = 900
+
+[group.dcache]
+title = "Dentry reference counts, one task"
+
+[[case]]
+id = "dc-open"
+group = "dcache"
+name = "open+close of one file"
+does = "open(O_RDONLY) + close(): the path walk takes the reference with lockref_get_not_dead(), close() drops it with lockref_put_return(), per round"
+run = "dcachecase open"
+
+[[case]]
+id = "dc-opath"
+group = "dcache"
+name = "open+close of one file, O_PATH"
+does = "the same with O_PATH, which leaves out most of what an open does besides"
+run = "dcachecase opath"
+
+[[case]]
+id = "dc-stat"
+group = "dcache"
+name = "stat of one file"
+does = "stat(): lockref_get_not_dead() and lockref_put_return() on the dentry of the file, per call"
+run = "dcachecase stat"
+
+[[case]]
+id = "dc-create"
+group = "dcache"
+name = "create+close+unlink of one name"
+does = "open(O_CREAT | O_EXCL) + close() + unlink(): a dentry is allocated, linked below its parent, deleted and freed, per round"
+run = "dcachecase create"
+
+[[case]]
+id = "dc-reopen"
+group = "dcache"
+name = "open+close through /proc/self/fd"
+does = "open(\"/proc/self/fd/N\", O_PATH) + close(): the reference comes from path_get(), that's lockref_get(), per round"
+run = "dcachecase reopen"
+
+[[case]]
+id = "dc-stat36"
+group = "dcache"
+name = "stat of one file with a name of 36 characters"
+does = "stat() of a file whose name fits into an inline name of 40 bytes and not into one of 32, per call"
+run = "dcachecase stat36"
+
+[[case]]
+id = "dc-pipe"
+group = "dcache"
+name = "pipe+close of both ends"
+does = "pipe() + close() + close(): the second close drops the last reference to a dentry that isn't hashed, so dput() takes ->d_lock and kills it, per round"
+run = "dcachecase pipe"
+
+[group.dcache-insns]
+title = "Dentry reference counts, instructions in the kernel per call"
+
+[[case]]
+id = "insns-dc-open"
+group = "dcache-insns"
+name = "open+close of one file, instructions"
+does = "open(O_RDONLY) + close(), how many instructions a round takes in the kernel"
+run = "dcachecase insns open"
+
+[[case]]
+id = "insns-dc-opath"
+group = "dcache-insns"
+name = "open+close of one file, O_PATH, instructions"
+does = "the same with O_PATH"
+run = "dcachecase insns opath"
+
+[[case]]
+id = "insns-dc-stat"
+group = "dcache-insns"
+name = "stat of one file, instructions"
+does = "stat(), how many instructions a call takes in the kernel"
+run = "dcachecase insns stat"
+
+[[case]]
+id = "insns-dc-create"
+group = "dcache-insns"
+name = "create+close+unlink of one name, instructions"
+does = "open(O_CREAT | O_EXCL) + close() + unlink(), how many instructions a round takes in the kernel"
+run = "dcachecase insns create"
+
+[[case]]
+id = "insns-dc-reopen"
+group = "dcache-insns"
+name = "open+close through /proc/self/fd, instructions"
+does = "open(\"/proc/self/fd/N\", O_PATH) + close(), how many instructions a round takes in the kernel"
+run = "dcachecase insns reopen"
+
+[[case]]
+id = "insns-dc-stat36"
+group = "dcache-insns"
+name = "stat of one file with a name of 36 characters, instructions"
+does = "stat() of a file with a name of 36 characters, how many instructions a call takes in the kernel"
+run = "dcachecase insns stat36"
+
+[[case]]
+id = "insns-dc-pipe"
+group = "dcache-insns"
+name = "pipe+close of both ends, instructions"
+does = "pipe() + close() + close(), how many instructions a round takes in the kernel"
+run = "dcachecase insns pipe"
+
+[group.dcache-many]
+title = "Dentry reference counts, many processes"
+
+[[many]]
+id = "dc-open-same"
+group = "dcache-many"
+name = "{n} processes open+close the same file"
+does = "each on a CPU of its own, all of them on one dentry, per round of one process"
+run = "dcachecase many open {n} same"
+counts = [2, 8, 16, 64, 128]
+
+[[many]]
+id = "dc-opath-same"
+group = "dcache-many"
+name = "{n} processes open+close the same file, O_PATH"
+does = "the same with O_PATH"
+run = "dcachecase many opath {n} same"
+counts = [2, 8, 16, 64, 128]
+
+[[many]]
+id = "dc-stat-same"
+group = "dcache-many"
+name = "{n} processes stat the same file"
+does = "each on a CPU of its own, all of them on one dentry, per call of one process"
+run = "dcachecase many stat {n} same"
+counts = [2, 8, 16, 64, 128]
+
+[[many]]
+id = "dc-open-own"
+group = "dcache-many"
+name = "{n} processes open+close a file of their own"
+does = "each on a CPU of its own and on a dentry of its own, absolute name: no count is shared, per round of one process"
+run = "dcachecase many open {n} own"
+counts = [2, 8, 16, 64, 128]
+
+[[many]]
+id = "dc-stat-own"
+group = "dcache-many"
+name = "{n} processes stat a file of their own"
+does = "the same with stat(): no count is shared, per call of one process"
+run = "dcachecase many stat {n} own"
+counts = [2, 8, 16, 64, 128]
+
+[[many]]
+id = "dc-walk"
+group = "dcache-many"
+name = "{n} processes, half stat a file in a directory, half create and unlink in it"
+does = "the walkers compare the name of the directory, which is 28 characters long, the others write its lock and its list of children: per stat() of one walker"
+run = "dcachecase walk {n}"
+counts = [2, 8, 16, 64, 128]
+
+[group.dcache-wis]
+title = "will-it-scale: open and unlink"
+
+[[case]]
+id = "wis-open1-p-1"
+group = "dcache-wis"
+name = "will-it-scale open1, 1 process"
+does = "open() and close(), every task a file of its own, all in one directory: time per round of all tasks together"
+run = "lkp.sh {opt} will-it-scale open1 process 1 5"
+timeout = 60
+
+[[case]]
+id = "wis-open1-p-100p"
+group = "dcache-wis"
+name = "will-it-scale open1, processes on all CPUs"
+does = "open() and close(), every task a file of its own, all in one directory: time per round of all tasks together"
+run = "lkp.sh {opt} will-it-scale open1 process 100% 5"
+timeout = 60
+
+[[case]]
+id = "wis-unlink1-p-1"
+group = "dcache-wis"
+name = "will-it-scale unlink1, 1 process"
+does = "create, close and unlink, every task a name of its own, all in one directory: time per round of all tasks together"
+run = "lkp.sh {opt} will-it-scale unlink1 process 1 5"
+timeout = 60
+
+[[case]]
+id = "wis-unlink1-p-100p"
+group = "dcache-wis"
+name = "will-it-scale unlink1, processes on all CPUs"
+does = "create, close and unlink, every task a name of its own, all in one directory: time per round of all tasks together"
+run = "lkp.sh {opt} will-it-scale unlink1 process 100% 5"
+timeout = 60
+
+[group.dcache-ng]
+title = "stress-ng: its stressors for names, a task per CPU"
+
+[[case]]
+id = "ng-link"
+group = "dcache-ng"
+name = "stress-ng link, 100%"
+does = "stress-ng link, time per bogo operation: hard links to a file"
+run = "lkp.sh {opt} stress-ng link 100% 20"
+timeout = 120
+
+[[case]]
+id = "ng-chdir"
+group = "dcache-ng"
+name = "stress-ng chdir, 100%"
+does = "stress-ng chdir, time per bogo operation: chdir() between directories"
+run = "lkp.sh {opt} stress-ng chdir 100% 20"
+timeout = 120
+
+[group.dcache-ng1]
+title = "stress-ng: its stressors for names, one instance"
+
+[[case]]
+id = "ng-link-1"
+group = "dcache-ng1"
+name = "stress-ng link, 1"
+does = "stress-ng link with one instance, time per bogo operation: hard links to a file"
+run = "lkp.sh {opt} stress-ng link 1 20"
+timeout = 120
+
+[group.dcache-unix]
+title = "unixbench: programs that start programs"
+
+[[case]]
+id = "ub-spawn-100p"
+group = "dcache-unix"
+name = "unixbench spawn, one per CPU"
+does = "fork() and wait() of a child that exits: time per round of all of them together"
+run = "lkp.sh {opt} unixbench spawn 100% 1"
+timeout = 60
+
+[group.dcache-lm]
+title = "lmbench: stat() and open()+close() of one file"
+
+[[case]]
+id = "lm-stat-1"
+group = "dcache-lm"
+name = "lmbench stat, 1"
+does = "lat_syscall of lmbench: stat() of one file"
+run = "lkp.sh {opt} lmbench stat 1 5"
+timeout = 180
+
+[[case]]
+id = "lm-open-1"
+group = "dcache-lm"
+name = "lmbench open, 1"
+does = "lat_syscall of lmbench: open() and close() of one file"
+run = "lkp.sh {opt} lmbench open 1 5"
+timeout = 180
+
+[group.dcache-tree]
+title = "Real use: a kernel tree on a tmpfs"
+
+[[case]]
+id = "tree-untar"
+group = "dcache-tree"
+name = "unpack a kernel tree"
+does = "tar -x of 95000 files into a tmpfs: a create of every name, seconds"
+run = "treecase.sh {sources}/linux.tar.zst untar"
+timeout = 300
+
+[[case]]
+id = "tree-rm"
+group = "dcache-tree"
+name = "remove a kernel tree"
+does = "rm -rf of the tree: an unlink of every name, seconds"
+run = "treecase.sh {sources}/linux.tar.zst rm"
+timeout = 300
+
+[[case]]
+id = "tree-du-1"
+group = "dcache-tree"
+name = "du -s of a kernel tree"
+does = "a stat() of every name, seconds per pass"
+run = "treecase.sh {sources}/linux.tar.zst du 1"
+timeout = 300
+
+[[case]]
+id = "tree-du-100p"
+group = "dcache-tree"
+name = "du -s of one kernel tree, one per CPU at the same time"
+does = "a stat() of every name while everybody else does the same, seconds per pass of all of them"
+run = "treecase.sh {sources}/linux.tar.zst du 100%"
+timeout = 600
+
+[[case]]
+id = "tree-open-1"
+group = "dcache-tree"
+name = "the first byte of every file of a kernel tree"
+does = "find and head -c 1: an open() and a close() of every file, seconds per pass"
+run = "treecase.sh {sources}/linux.tar.zst open 1"
+timeout = 300

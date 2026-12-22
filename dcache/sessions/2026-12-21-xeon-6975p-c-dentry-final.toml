@@ -1,0 +1,84 @@
+title = "Dentry reference counts on an Intel Xeon 6975P-C with 192 CPUs, the final code: three kernels in four code placements each"
+boots = 8
+rounds = 2
+seconds = 1
+counts = [64, 192]
+margin = 1.15
+boot_limit = 1800
+ubuntu = "auto"
+host = "machines/xeon-6975p-c.toml"
+gen = "gen-xeon-6975p-c"
+logs = "logs-xeon-6975p-c"
+maps = "maps-xeon-6975p-c"
+clock = "the machine's clock (UTC)"
+clock_note = "the machine's clock (UTC)"
+seed = 20261220
+
+steps = [
+	["dc-stat", 1, "tmp"], ["dc-open", 1, "tmp"], ["dc-opath", 1, "tmp"], ["dc-create", 1, "tmp"],
+	["dc-reopen", 1, "tmp"], ["dc-stat36", 1, "tmp"], ["dc-pipe", 1, "tmp"],
+	["dc-stat", 1, "tmp"], ["dc-open", 1, "tmp"], ["dc-opath", 1, "tmp"], ["dc-create", 1, "tmp"],
+	["dc-reopen", 1, "tmp"], ["dc-stat36", 1, "tmp"], ["dc-pipe", 1, "tmp"],
+	["insns-dc-stat", 1, "tmp"], ["insns-dc-open", 1, "tmp"], ["insns-dc-opath", 1, "tmp"],
+	["insns-dc-create", 1, "tmp"], ["insns-dc-reopen", 1, "tmp"], ["insns-dc-stat36", 1, "tmp"],
+	["insns-dc-pipe", 1, "tmp"],
+	["dc-stat-same-192", 1, "tmp"], ["dc-opath-same-192", 1, "tmp"], ["dc-open-same-192", 1, "tmp"],
+	["dc-stat-same-64", 1, "tmp"], ["dc-open-same-64", 1, "tmp"], ["dc-walk-192", 1, "tmp"],
+	["dc-stat-own-64", 1, "tmp"], ["dc-open-own-64", 1, "tmp"],
+	["dc-stat-own-192", 1, "tmp"], ["dc-open-own-192", 1, "tmp"],
+	["dc-stat-own-192", 1, "tmp"], ["dc-open-own-192", 1, "tmp"],
+	["dc-stat-own-192", 1, "tmp"], ["dc-open-own-192", 1, "tmp"],
+	["wis-unlink1-p-1", 2, "fresh-tmp"], ["wis-unlink1-p-100p", 3, "fresh-tmp"],
+	["wis-open1-p-1", 1, "tmp"], ["wis-open1-p-100p", 2, "fresh-tmp"],
+	["lm-stat-1", 1, "tmp"], ["lm-open-1", 1, "tmp"],
+	["ng-chdir", 1, "fresh-shm"], ["ng-link", 1, "fresh-shm"], ["ng-link-1", 2, "fresh-shm"],
+	["ub-spawn-100p", 2, "tmp"],
+	["tree-untar", 1, "tmp"], ["tree-rm", 1, "tmp"], ["tree-du-1", 1, "tmp"], ["tree-du-100p", 1, "tmp"],
+	["tree-open-1", 1, "tmp"],
+	["kernel-build", 2, "tmp"],
+]
+cases = ["dc-stat", "dc-open", "dc-opath", "dc-create", "dc-reopen", "dc-stat36", "dc-pipe",
+	"insns-dc-stat", "insns-dc-open", "insns-dc-opath", "insns-dc-create", "insns-dc-reopen",
+	"insns-dc-stat36", "insns-dc-pipe", "dc-stat-same-192", "dc-opath-same-192", "dc-open-same-192",
+	"dc-stat-same-64", "dc-open-same-64", "dc-walk-192", "dc-stat-own-64", "dc-open-own-64",
+	"dc-stat-own-192", "dc-open-own-192", "wis-unlink1-p-1", "wis-unlink1-p-100p", "wis-open1-p-1",
+	"wis-open1-p-100p", "lm-stat-1", "lm-open-1", "ng-chdir", "ng-link", "ng-link-1", "ub-spawn-100p",
+	"tree-untar", "tree-rm", "tree-du-1", "tree-du-100p", "tree-open-1", "kernel-build"]
+
+perfstat_round = 1
+perfstat = [["wis-unlink1-p-100p", "fresh-tmp"], ["wis-unlink1-p-1", "fresh-tmp"], ["ng-link-1", "fresh-shm"]]
+
+[[kernel]]
+label = "mainline"
+name = "ml"
+ref = "c12cdbbd335a9522dd4956f766dfe66d152ba652"
+
+[[kernel]]
+label = "d_time removed"
+name = "dt"
+ref = "72306533a1fd216d432f141230e5b853bf135b82"
+
+[[kernel]]
+label = "tip"
+name = "tp"
+ref = "154b289d00833a84ae11a139804a6e55eef215a4"
+
+[[placement]]
+name = "0"
+what = "as built"
+
+[[placement]]
+name = "1"
+what = "a pad of 32 bytes in front of the code of fs/dcache.c"
+dcache = 1
+
+[[placement]]
+name = "2"
+what = "a pad of 32 bytes in front of the code of fs/namei.c"
+namei = 1
+
+[[placement]]
+name = "3"
+what = "both pads"
+namei = 1
+dcache = 1

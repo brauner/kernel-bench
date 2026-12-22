@@ -1,0 +1,3 @@
+name = "Graviton4"
+what = "Graviton4 (Neoverse-V2, arm64), 192 cores, no SMT, 384 GiB, bare metal. The kernels boot with kexec."
+config = "Debian 13's cloud-arm64 config cut down with localmodconfig, CONFIG_PREEMPT_LAZY=y, HZ=1000, no PREEMPT_DYNAMIC (as the Xeon's)"
